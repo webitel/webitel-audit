@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: scorecard.proto
+// source: webitel/audit/v1/scorecard.proto
 
 package auditv1
 
@@ -12,6 +12,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -23,58 +24,6 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
-
-type CriterionType int32
-
-const (
-	CriterionType_CRITERION_TYPE_UNSPECIFIED CriterionType = 0
-	CriterionType_CRITERION_TYPE_SCORE       CriterionType = 1
-	CriterionType_CRITERION_TYPE_OPTION      CriterionType = 2
-	CriterionType_CRITERION_TYPE_YES         CriterionType = 3
-)
-
-// Enum value maps for CriterionType.
-var (
-	CriterionType_name = map[int32]string{
-		0: "CRITERION_TYPE_UNSPECIFIED",
-		1: "CRITERION_TYPE_SCORE",
-		2: "CRITERION_TYPE_OPTION",
-		3: "CRITERION_TYPE_YES",
-	}
-	CriterionType_value = map[string]int32{
-		"CRITERION_TYPE_UNSPECIFIED": 0,
-		"CRITERION_TYPE_SCORE":       1,
-		"CRITERION_TYPE_OPTION":      2,
-		"CRITERION_TYPE_YES":         3,
-	}
-)
-
-func (x CriterionType) Enum() *CriterionType {
-	p := new(CriterionType)
-	*p = x
-	return p
-}
-
-func (x CriterionType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (CriterionType) Descriptor() protoreflect.EnumDescriptor {
-	return file_scorecard_proto_enumTypes[0].Descriptor()
-}
-
-func (CriterionType) Type() protoreflect.EnumType {
-	return &file_scorecard_proto_enumTypes[0]
-}
-
-func (x CriterionType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use CriterionType.Descriptor instead.
-func (CriterionType) EnumDescriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{0}
-}
 
 type InteractionType int32
 
@@ -112,11 +61,11 @@ func (x InteractionType) String() string {
 }
 
 func (InteractionType) Descriptor() protoreflect.EnumDescriptor {
-	return file_scorecard_proto_enumTypes[1].Descriptor()
+	return file_webitel_audit_v1_scorecard_proto_enumTypes[0].Descriptor()
 }
 
 func (InteractionType) Type() protoreflect.EnumType {
-	return &file_scorecard_proto_enumTypes[1]
+	return &file_webitel_audit_v1_scorecard_proto_enumTypes[0]
 }
 
 func (x InteractionType) Number() protoreflect.EnumNumber {
@@ -125,261 +74,40 @@ func (x InteractionType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InteractionType.Descriptor instead.
 func (InteractionType) EnumDescriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{1}
-}
-
-type CriteriaGroup struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Existing group: send its uuid back. New group: any key up to 64 characters that is not a uuid and is unique in
-	// the request (e.g. "g1"); criteria of the same request use it in group_id, and the server issues the uuid.
-	Id   string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// Ignored on input: the server assigns positions from the array order.
-	Position      int32 `protobuf:"varint,3,opt,name=position,proto3" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *CriteriaGroup) Reset() {
-	*x = CriteriaGroup{}
-	mi := &file_scorecard_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CriteriaGroup) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CriteriaGroup) ProtoMessage() {}
-
-func (x *CriteriaGroup) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CriteriaGroup.ProtoReflect.Descriptor instead.
-func (*CriteriaGroup) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *CriteriaGroup) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *CriteriaGroup) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *CriteriaGroup) GetPosition() int32 {
-	if x != nil {
-		return x.Position
-	}
-	return 0
-}
-
-type Criterion struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	Type              CriterionType          `protobuf:"varint,1,opt,name=type,proto3,enum=webitel.audit.v1.CriterionType" json:"type,omitempty"`
-	Required          bool                   `protobuf:"varint,2,opt,name=required,proto3" json:"required,omitempty"`
-	Text              string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	Min               int32                  `protobuf:"varint,4,opt,name=min,proto3" json:"min,omitempty"`
-	Max               int32                  `protobuf:"varint,5,opt,name=max,proto3" json:"max,omitempty"`
-	Options           []*Criterion_Option    `protobuf:"bytes,6,rep,name=options,proto3" json:"options,omitempty"`
-	Description       string                 `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	CriticalViolation bool                   `protobuf:"varint,8,opt,name=critical_violation,json=criticalViolation,proto3" json:"critical_violation,omitempty"`
-	AllowNa           bool                   `protobuf:"varint,9,opt,name=allow_na,json=allowNa,proto3" json:"allow_na,omitempty"`
-	// 1.00-10.00, 0 means unset (treated as 1).
-	Weight float64 `protobuf:"fixed64,10,opt,name=weight,proto3" json:"weight,omitempty"`
-	// Сomment is mandatory for this criterion.
-	RequireComment bool `protobuf:"varint,11,opt,name=require_comment,json=requireComment,proto3" json:"require_comment,omitempty"`
-	// Score type only.
-	// Сomment is mandatory when the score is at or below this threshold.
-	// Unset = no threshold; required when a Score criterion requires a comment.
-	CommentThreshold *int32 `protobuf:"varint,12,opt,name=comment_threshold,json=commentThreshold,proto3,oneof" json:"comment_threshold,omitempty"`
-	// Criterion uuid, stable across updates (evaluation answers refer to it).
-	// Existing row: send its uuid back. New row: leave empty or use any short key that is not a uuid; the server
-	// issues the uuid (the response carries it).
-	Id string `protobuf:"bytes,13,opt,name=id,proto3" json:"id,omitempty"`
-	// CriteriaGroup.id, or the temporary key of a new group of the same request; empty = outside any group.
-	GroupId string `protobuf:"bytes,14,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	// Ignored on input: the server assigns positions from the array order.
-	Position      int32 `protobuf:"varint,15,opt,name=position,proto3" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Criterion) Reset() {
-	*x = Criterion{}
-	mi := &file_scorecard_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Criterion) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Criterion) ProtoMessage() {}
-
-func (x *Criterion) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Criterion.ProtoReflect.Descriptor instead.
-func (*Criterion) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *Criterion) GetType() CriterionType {
-	if x != nil {
-		return x.Type
-	}
-	return CriterionType_CRITERION_TYPE_UNSPECIFIED
-}
-
-func (x *Criterion) GetRequired() bool {
-	if x != nil {
-		return x.Required
-	}
-	return false
-}
-
-func (x *Criterion) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *Criterion) GetMin() int32 {
-	if x != nil {
-		return x.Min
-	}
-	return 0
-}
-
-func (x *Criterion) GetMax() int32 {
-	if x != nil {
-		return x.Max
-	}
-	return 0
-}
-
-func (x *Criterion) GetOptions() []*Criterion_Option {
-	if x != nil {
-		return x.Options
-	}
-	return nil
-}
-
-func (x *Criterion) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *Criterion) GetCriticalViolation() bool {
-	if x != nil {
-		return x.CriticalViolation
-	}
-	return false
-}
-
-func (x *Criterion) GetAllowNa() bool {
-	if x != nil {
-		return x.AllowNa
-	}
-	return false
-}
-
-func (x *Criterion) GetWeight() float64 {
-	if x != nil {
-		return x.Weight
-	}
-	return 0
-}
-
-func (x *Criterion) GetRequireComment() bool {
-	if x != nil {
-		return x.RequireComment
-	}
-	return false
-}
-
-func (x *Criterion) GetCommentThreshold() int32 {
-	if x != nil && x.CommentThreshold != nil {
-		return *x.CommentThreshold
-	}
-	return 0
-}
-
-func (x *Criterion) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Criterion) GetGroupId() string {
-	if x != nil {
-		return x.GroupId
-	}
-	return ""
-}
-
-func (x *Criterion) GetPosition() int32 {
-	if x != nil {
-		return x.Position
-	}
-	return 0
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{0}
 }
 
 type Scorecard struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	CreatedAt       int64                  `protobuf:"varint,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	CreatedBy       *Lookup                `protobuf:"bytes,3,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
-	UpdatedAt       int64                  `protobuf:"varint,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	UpdatedBy       *Lookup                `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	Name            string                 `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
-	Description     string                 `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	Enabled         bool                   `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Criteria        []*Criterion           `protobuf:"bytes,9,rep,name=criteria,proto3" json:"criteria,omitempty"`
-	Teams           []*Lookup              `protobuf:"bytes,10,rep,name=teams,proto3" json:"teams,omitempty"`
-	Archive         bool                   `protobuf:"varint,11,opt,name=archive,proto3" json:"archive,omitempty"`
-	Editable        bool                   `protobuf:"varint,12,opt,name=editable,proto3" json:"editable,omitempty"`
-	InteractionType []InteractionType      `protobuf:"varint,13,rep,packed,name=interaction_type,json=interactionType,proto3,enum=webitel.audit.v1.InteractionType" json:"interaction_type,omitempty"`
-	CriteriaGroups  []*CriteriaGroup       `protobuf:"bytes,14,rep,name=criteria_groups,json=criteriaGroups,proto3" json:"criteria_groups,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Output only.
+	Id int64 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Output only. Unix ms.
+	CreatedAt int64 `protobuf:"varint,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	// Output only.
+	CreatedBy *Lookup `protobuf:"bytes,3,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	// Output only. Unix ms.
+	UpdatedAt int64 `protobuf:"varint,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	// Output only.
+	UpdatedBy *Lookup `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	// 3 to 256 characters.
+	Name        string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
+	Description string `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
+	Enabled     bool   `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// Display order; a group holds its criteria.
+	Items []*Item `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
+	// On input only id is read.
+	Teams []*Lookup `protobuf:"bytes,10,rep,name=teams,proto3" json:"teams,omitempty"`
+	// Output only. False once the scorecard has evaluations: types and items are frozen and it cannot be deleted.
+	Editable bool `protobuf:"varint,11,opt,name=editable,proto3" json:"editable,omitempty"`
+	// At least one on write.
+	Types         []InteractionType `protobuf:"varint,12,rep,packed,name=types,proto3,enum=webitel.audit.v1.InteractionType" json:"types,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Scorecard) Reset() {
 	*x = Scorecard{}
-	mi := &file_scorecard_proto_msgTypes[2]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -391,7 +119,7 @@ func (x *Scorecard) String() string {
 func (*Scorecard) ProtoMessage() {}
 
 func (x *Scorecard) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[2]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -404,10 +132,10 @@ func (x *Scorecard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Scorecard.ProtoReflect.Descriptor instead.
 func (*Scorecard) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{2}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *Scorecard) GetId() int32 {
+func (x *Scorecard) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
@@ -463,9 +191,9 @@ func (x *Scorecard) GetEnabled() bool {
 	return false
 }
 
-func (x *Scorecard) GetCriteria() []*Criterion {
+func (x *Scorecard) GetItems() []*Item {
 	if x != nil {
-		return x.Criteria
+		return x.Items
 	}
 	return nil
 }
@@ -477,13 +205,6 @@ func (x *Scorecard) GetTeams() []*Lookup {
 	return nil
 }
 
-func (x *Scorecard) GetArchive() bool {
-	if x != nil {
-		return x.Archive
-	}
-	return false
-}
-
 func (x *Scorecard) GetEditable() bool {
 	if x != nil {
 		return x.Editable
@@ -491,36 +212,594 @@ func (x *Scorecard) GetEditable() bool {
 	return false
 }
 
-func (x *Scorecard) GetInteractionType() []InteractionType {
+func (x *Scorecard) GetTypes() []InteractionType {
 	if x != nil {
-		return x.InteractionType
+		return x.Types
 	}
 	return nil
 }
 
-func (x *Scorecard) GetCriteriaGroups() []*CriteriaGroup {
+type Item struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*Item_Criterion
+	//	*Item_Group
+	Kind          isItem_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Item) Reset() {
+	*x = Item{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Item) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Item) ProtoMessage() {}
+
+func (x *Item) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[1]
 	if x != nil {
-		return x.CriteriaGroups
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Item.ProtoReflect.Descriptor instead.
+func (*Item) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Item) GetKind() isItem_Kind {
+	if x != nil {
+		return x.Kind
 	}
 	return nil
 }
 
-type CreateScorecardRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Name            string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Description     string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
-	Enabled         bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Criteria        []*Criterion           `protobuf:"bytes,4,rep,name=criteria,proto3" json:"criteria,omitempty"`
-	Teams           []*Lookup              `protobuf:"bytes,5,rep,name=teams,proto3" json:"teams,omitempty"`
-	InteractionType []InteractionType      `protobuf:"varint,6,rep,packed,name=interaction_type,json=interactionType,proto3,enum=webitel.audit.v1.InteractionType" json:"interaction_type,omitempty"`
-	CriteriaGroups  []*CriteriaGroup       `protobuf:"bytes,7,rep,name=criteria_groups,json=criteriaGroups,proto3" json:"criteria_groups,omitempty"`
+func (x *Item) GetCriterion() *Criterion {
+	if x != nil {
+		if x, ok := x.Kind.(*Item_Criterion); ok {
+			return x.Criterion
+		}
+	}
+	return nil
+}
+
+func (x *Item) GetGroup() *Group {
+	if x != nil {
+		if x, ok := x.Kind.(*Item_Group); ok {
+			return x.Group
+		}
+	}
+	return nil
+}
+
+type isItem_Kind interface {
+	isItem_Kind()
+}
+
+type Item_Criterion struct {
+	Criterion *Criterion `protobuf:"bytes,1,opt,name=criterion,proto3,oneof"`
+}
+
+type Item_Group struct {
+	Group *Group `protobuf:"bytes,2,opt,name=group,proto3,oneof"`
+}
+
+func (*Item_Criterion) isItem_Kind() {}
+
+func (*Item_Group) isItem_Kind() {}
+
+type Group struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty for a new group, the server issues the uuid; the uuid of an existing group otherwise.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Unique within the scorecard, case-sensitive.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Groups do not nest.
+	Criteria      []*Criterion `protobuf:"bytes,3,rep,name=criteria,proto3" json:"criteria,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Group) Reset() {
+	*x = Group{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Group) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Group) ProtoMessage() {}
+
+func (x *Group) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Group.ProtoReflect.Descriptor instead.
+func (*Group) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Group) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Group) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Group) GetCriteria() []*Criterion {
+	if x != nil {
+		return x.Criteria
+	}
+	return nil
+}
+
+type Criterion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty for a new criterion, the server issues the uuid; the uuid of an existing criterion otherwise.
+	Id          string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Text        string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
+	// Ignored for Yes: a Yes criterion is never required.
+	Required bool `protobuf:"varint,4,opt,name=required,proto3" json:"required,omitempty"`
+	AllowNa  bool `protobuf:"varint,5,opt,name=allow_na,json=allowNa,proto3" json:"allow_na,omitempty"`
+	// 1.00 to 10.00, at most two decimals; always sent, saved as 1 for Yes.
+	Weight float64 `protobuf:"fixed64,6,opt,name=weight,proto3" json:"weight,omitempty"`
+	// Types that are valid to be assigned to Kind:
+	//
+	//	*Criterion_Score
+	//	*Criterion_Choice
+	//	*Criterion_Yes
+	Kind          isCriterion_Kind `protobuf_oneof:"kind"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Criterion) Reset() {
+	*x = Criterion{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Criterion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Criterion) ProtoMessage() {}
+
+func (x *Criterion) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Criterion.ProtoReflect.Descriptor instead.
+func (*Criterion) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Criterion) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Criterion) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *Criterion) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *Criterion) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *Criterion) GetAllowNa() bool {
+	if x != nil {
+		return x.AllowNa
+	}
+	return false
+}
+
+func (x *Criterion) GetWeight() float64 {
+	if x != nil {
+		return x.Weight
+	}
+	return 0
+}
+
+func (x *Criterion) GetKind() isCriterion_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return nil
+}
+
+func (x *Criterion) GetScore() *Score {
+	if x != nil {
+		if x, ok := x.Kind.(*Criterion_Score); ok {
+			return x.Score
+		}
+	}
+	return nil
+}
+
+func (x *Criterion) GetChoice() *Choice {
+	if x != nil {
+		if x, ok := x.Kind.(*Criterion_Choice); ok {
+			return x.Choice
+		}
+	}
+	return nil
+}
+
+func (x *Criterion) GetYes() *Yes {
+	if x != nil {
+		if x, ok := x.Kind.(*Criterion_Yes); ok {
+			return x.Yes
+		}
+	}
+	return nil
+}
+
+type isCriterion_Kind interface {
+	isCriterion_Kind()
+}
+
+type Criterion_Score struct {
+	Score *Score `protobuf:"bytes,10,opt,name=score,proto3,oneof"`
+}
+
+type Criterion_Choice struct {
+	Choice *Choice `protobuf:"bytes,11,opt,name=choice,proto3,oneof"`
+}
+
+type Criterion_Yes struct {
+	Yes *Yes `protobuf:"bytes,12,opt,name=yes,proto3,oneof"`
+}
+
+func (*Criterion_Score) isCriterion_Kind() {}
+
+func (*Criterion_Choice) isCriterion_Kind() {}
+
+func (*Criterion_Yes) isCriterion_Kind() {}
+
+type Score struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Score scale, both ends inclusive.
+	Scale *ScoreRange `protobuf:"bytes,1,opt,name=scale,proto3" json:"scale,omitempty"`
+	// Comment is required when the score is at or below this value; unset = comment is optional.
+	CommentThreshold *int32 `protobuf:"varint,2,opt,name=comment_threshold,json=commentThreshold,proto3,oneof" json:"comment_threshold,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *Score) Reset() {
+	*x = Score{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Score) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Score) ProtoMessage() {}
+
+func (x *Score) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Score.ProtoReflect.Descriptor instead.
+func (*Score) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Score) GetScale() *ScoreRange {
+	if x != nil {
+		return x.Scale
+	}
+	return nil
+}
+
+func (x *Score) GetCommentThreshold() int32 {
+	if x != nil && x.CommentThreshold != nil {
+		return *x.CommentThreshold
+	}
+	return 0
+}
+
+type ScoreRange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// -15 to 15.
+	First int32 `protobuf:"varint,1,opt,name=first,proto3" json:"first,omitempty"`
+	// 0 to 15.
+	Last          int32 `protobuf:"varint,2,opt,name=last,proto3" json:"last,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScoreRange) Reset() {
+	*x = ScoreRange{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScoreRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScoreRange) ProtoMessage() {}
+
+func (x *ScoreRange) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScoreRange.ProtoReflect.Descriptor instead.
+func (*ScoreRange) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ScoreRange) GetFirst() int32 {
+	if x != nil {
+		return x.First
+	}
+	return 0
+}
+
+func (x *ScoreRange) GetLast() int32 {
+	if x != nil {
+		return x.Last
+	}
+	return 0
+}
+
+type Choice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1 to 50 options, in display order.
+	Options       []*Option `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Choice) Reset() {
+	*x = Choice{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Choice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Choice) ProtoMessage() {}
+
+func (x *Choice) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Choice.ProtoReflect.Descriptor instead.
+func (*Choice) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Choice) GetOptions() []*Option {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type Option struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty for a new option, the server issues the uuid; the uuid of an existing option otherwise.
+	Id   string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// -15 to 15.
+	Score float32 `protobuf:"fixed32,3,opt,name=score,proto3" json:"score,omitempty"`
+	// Comment is required when this option is picked.
+	CommentRequired bool `protobuf:"varint,4,opt,name=comment_required,json=commentRequired,proto3" json:"comment_required,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
+func (x *Option) Reset() {
+	*x = Option{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Option) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Option) ProtoMessage() {}
+
+func (x *Option) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Option.ProtoReflect.Descriptor instead.
+func (*Option) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Option) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Option) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Option) GetScore() float32 {
+	if x != nil {
+		return x.Score
+	}
+	return 0
+}
+
+func (x *Option) GetCommentRequired() bool {
+	if x != nil {
+		return x.CommentRequired
+	}
+	return false
+}
+
+type Yes struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Critical bool                   `protobuf:"varint,1,opt,name=critical,proto3" json:"critical,omitempty"`
+	// Always true when critical is set.
+	CommentRequired bool `protobuf:"varint,2,opt,name=comment_required,json=commentRequired,proto3" json:"comment_required,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *Yes) Reset() {
+	*x = Yes{}
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Yes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Yes) ProtoMessage() {}
+
+func (x *Yes) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Yes.ProtoReflect.Descriptor instead.
+func (*Yes) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Yes) GetCritical() bool {
+	if x != nil {
+		return x.Critical
+	}
+	return false
+}
+
+func (x *Yes) GetCommentRequired() bool {
+	if x != nil {
+		return x.CommentRequired
+	}
+	return false
+}
+
+type CreateScorecardRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scorecard     *Scorecard             `protobuf:"bytes,1,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
 func (x *CreateScorecardRequest) Reset() {
 	*x = CreateScorecardRequest{}
-	mi := &file_scorecard_proto_msgTypes[3]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -532,7 +811,7 @@ func (x *CreateScorecardRequest) String() string {
 func (*CreateScorecardRequest) ProtoMessage() {}
 
 func (x *CreateScorecardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[3]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -545,68 +824,26 @@ func (x *CreateScorecardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScorecardRequest.ProtoReflect.Descriptor instead.
 func (*CreateScorecardRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{3}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *CreateScorecardRequest) GetName() string {
+func (x *CreateScorecardRequest) GetScorecard() *Scorecard {
 	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *CreateScorecardRequest) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *CreateScorecardRequest) GetEnabled() bool {
-	if x != nil {
-		return x.Enabled
-	}
-	return false
-}
-
-func (x *CreateScorecardRequest) GetCriteria() []*Criterion {
-	if x != nil {
-		return x.Criteria
-	}
-	return nil
-}
-
-func (x *CreateScorecardRequest) GetTeams() []*Lookup {
-	if x != nil {
-		return x.Teams
-	}
-	return nil
-}
-
-func (x *CreateScorecardRequest) GetInteractionType() []InteractionType {
-	if x != nil {
-		return x.InteractionType
-	}
-	return nil
-}
-
-func (x *CreateScorecardRequest) GetCriteriaGroups() []*CriteriaGroup {
-	if x != nil {
-		return x.CriteriaGroups
+		return x.Scorecard
 	}
 	return nil
 }
 
 type ReadScorecardRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ReadScorecardRequest) Reset() {
 	*x = ReadScorecardRequest{}
-	mi := &file_scorecard_proto_msgTypes[4]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -618,7 +855,7 @@ func (x *ReadScorecardRequest) String() string {
 func (*ReadScorecardRequest) ProtoMessage() {}
 
 func (x *ReadScorecardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[4]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -631,10 +868,10 @@ func (x *ReadScorecardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadScorecardRequest.ProtoReflect.Descriptor instead.
 func (*ReadScorecardRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{4}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *ReadScorecardRequest) GetId() int32 {
+func (x *ReadScorecardRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
@@ -642,24 +879,19 @@ func (x *ReadScorecardRequest) GetId() int32 {
 }
 
 type UpdateScorecardRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name            string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Description     string                 `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	Enabled         bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Criteria        []*Criterion           `protobuf:"bytes,5,rep,name=criteria,proto3" json:"criteria,omitempty"`
-	Teams           []*Lookup              `protobuf:"bytes,6,rep,name=teams,proto3" json:"teams,omitempty"`
-	Archive         bool                   `protobuf:"varint,7,opt,name=archive,proto3" json:"archive,omitempty"`
-	InteractionType []InteractionType      `protobuf:"varint,8,rep,packed,name=interaction_type,json=interactionType,proto3,enum=webitel.audit.v1.InteractionType" json:"interaction_type,omitempty"`
-	// Replaces all groups; omitted ones are deleted and their criteria become ungrouped.
-	CriteriaGroups []*CriteriaGroup `protobuf:"bytes,9,rep,name=criteria_groups,json=criteriaGroups,proto3" json:"criteria_groups,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Scorecard *Scorecard             `protobuf:"bytes,2,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
+	// Fields of scorecard to change: name, description, enabled, types, teams, items; "*" is all of them.
+	// Required: an empty mask is rejected. A listed field is replaced as sent (an omitted value clears it).
+	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateScorecardRequest) Reset() {
 	*x = UpdateScorecardRequest{}
-	mi := &file_scorecard_proto_msgTypes[5]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -671,7 +903,7 @@ func (x *UpdateScorecardRequest) String() string {
 func (*UpdateScorecardRequest) ProtoMessage() {}
 
 func (x *UpdateScorecardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[5]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -684,199 +916,40 @@ func (x *UpdateScorecardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateScorecardRequest.ProtoReflect.Descriptor instead.
 func (*UpdateScorecardRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{5}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *UpdateScorecardRequest) GetId() int32 {
+func (x *UpdateScorecardRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
 }
 
-func (x *UpdateScorecardRequest) GetName() string {
+func (x *UpdateScorecardRequest) GetScorecard() *Scorecard {
 	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *UpdateScorecardRequest) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *UpdateScorecardRequest) GetEnabled() bool {
-	if x != nil {
-		return x.Enabled
-	}
-	return false
-}
-
-func (x *UpdateScorecardRequest) GetCriteria() []*Criterion {
-	if x != nil {
-		return x.Criteria
+		return x.Scorecard
 	}
 	return nil
 }
 
-func (x *UpdateScorecardRequest) GetTeams() []*Lookup {
+func (x *UpdateScorecardRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	if x != nil {
-		return x.Teams
-	}
-	return nil
-}
-
-func (x *UpdateScorecardRequest) GetArchive() bool {
-	if x != nil {
-		return x.Archive
-	}
-	return false
-}
-
-func (x *UpdateScorecardRequest) GetInteractionType() []InteractionType {
-	if x != nil {
-		return x.InteractionType
-	}
-	return nil
-}
-
-func (x *UpdateScorecardRequest) GetCriteriaGroups() []*CriteriaGroup {
-	if x != nil {
-		return x.CriteriaGroups
-	}
-	return nil
-}
-
-type PatchScorecardRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Id              int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	XJsonMask       []string               `protobuf:"bytes,2,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
-	Name            string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
-	Description     string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	Enabled         bool                   `protobuf:"varint,5,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	Criteria        []*Criterion           `protobuf:"bytes,6,rep,name=criteria,proto3" json:"criteria,omitempty"`
-	Teams           []*Lookup              `protobuf:"bytes,7,rep,name=teams,proto3" json:"teams,omitempty"`
-	Archive         bool                   `protobuf:"varint,8,opt,name=archive,proto3" json:"archive,omitempty"`
-	InteractionType []InteractionType      `protobuf:"varint,9,rep,packed,name=interaction_type,json=interactionType,proto3,enum=webitel.audit.v1.InteractionType" json:"interaction_type,omitempty"`
-	// Replaces all groups; omitted ones are deleted and their criteria become ungrouped.
-	CriteriaGroups []*CriteriaGroup `protobuf:"bytes,10,rep,name=criteria_groups,json=criteriaGroups,proto3" json:"criteria_groups,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *PatchScorecardRequest) Reset() {
-	*x = PatchScorecardRequest{}
-	mi := &file_scorecard_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PatchScorecardRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PatchScorecardRequest) ProtoMessage() {}
-
-func (x *PatchScorecardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PatchScorecardRequest.ProtoReflect.Descriptor instead.
-func (*PatchScorecardRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *PatchScorecardRequest) GetId() int32 {
-	if x != nil {
-		return x.Id
-	}
-	return 0
-}
-
-func (x *PatchScorecardRequest) GetXJsonMask() []string {
-	if x != nil {
-		return x.XJsonMask
-	}
-	return nil
-}
-
-func (x *PatchScorecardRequest) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *PatchScorecardRequest) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *PatchScorecardRequest) GetEnabled() bool {
-	if x != nil {
-		return x.Enabled
-	}
-	return false
-}
-
-func (x *PatchScorecardRequest) GetCriteria() []*Criterion {
-	if x != nil {
-		return x.Criteria
-	}
-	return nil
-}
-
-func (x *PatchScorecardRequest) GetTeams() []*Lookup {
-	if x != nil {
-		return x.Teams
-	}
-	return nil
-}
-
-func (x *PatchScorecardRequest) GetArchive() bool {
-	if x != nil {
-		return x.Archive
-	}
-	return false
-}
-
-func (x *PatchScorecardRequest) GetInteractionType() []InteractionType {
-	if x != nil {
-		return x.InteractionType
-	}
-	return nil
-}
-
-func (x *PatchScorecardRequest) GetCriteriaGroups() []*CriteriaGroup {
-	if x != nil {
-		return x.CriteriaGroups
+		return x.UpdateMask
 	}
 	return nil
 }
 
 type DeleteScorecardRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int32                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteScorecardRequest) Reset() {
 	*x = DeleteScorecardRequest{}
-	mi := &file_scorecard_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -888,7 +961,7 @@ func (x *DeleteScorecardRequest) String() string {
 func (*DeleteScorecardRequest) ProtoMessage() {}
 
 func (x *DeleteScorecardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -901,10 +974,10 @@ func (x *DeleteScorecardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteScorecardRequest.ProtoReflect.Descriptor instead.
 func (*DeleteScorecardRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{7}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *DeleteScorecardRequest) GetId() int32 {
+func (x *DeleteScorecardRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
@@ -920,7 +993,7 @@ type CreateScorecardResponse struct {
 
 func (x *CreateScorecardResponse) Reset() {
 	*x = CreateScorecardResponse{}
-	mi := &file_scorecard_proto_msgTypes[8]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1005,7 @@ func (x *CreateScorecardResponse) String() string {
 func (*CreateScorecardResponse) ProtoMessage() {}
 
 func (x *CreateScorecardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[8]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1018,7 @@ func (x *CreateScorecardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateScorecardResponse.ProtoReflect.Descriptor instead.
 func (*CreateScorecardResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{8}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateScorecardResponse) GetScorecard() *Scorecard {
@@ -964,7 +1037,7 @@ type ReadScorecardResponse struct {
 
 func (x *ReadScorecardResponse) Reset() {
 	*x = ReadScorecardResponse{}
-	mi := &file_scorecard_proto_msgTypes[9]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -976,7 +1049,7 @@ func (x *ReadScorecardResponse) String() string {
 func (*ReadScorecardResponse) ProtoMessage() {}
 
 func (x *ReadScorecardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[9]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -989,7 +1062,7 @@ func (x *ReadScorecardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadScorecardResponse.ProtoReflect.Descriptor instead.
 func (*ReadScorecardResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{9}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ReadScorecardResponse) GetScorecard() *Scorecard {
@@ -1008,7 +1081,7 @@ type UpdateScorecardResponse struct {
 
 func (x *UpdateScorecardResponse) Reset() {
 	*x = UpdateScorecardResponse{}
-	mi := &file_scorecard_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +1093,7 @@ func (x *UpdateScorecardResponse) String() string {
 func (*UpdateScorecardResponse) ProtoMessage() {}
 
 func (x *UpdateScorecardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,7 +1106,7 @@ func (x *UpdateScorecardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateScorecardResponse.ProtoReflect.Descriptor instead.
 func (*UpdateScorecardResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{10}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateScorecardResponse) GetScorecard() *Scorecard {
@@ -1043,60 +1116,15 @@ func (x *UpdateScorecardResponse) GetScorecard() *Scorecard {
 	return nil
 }
 
-type PatchScorecardResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scorecard     *Scorecard             `protobuf:"bytes,1,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *PatchScorecardResponse) Reset() {
-	*x = PatchScorecardResponse{}
-	mi := &file_scorecard_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PatchScorecardResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PatchScorecardResponse) ProtoMessage() {}
-
-func (x *PatchScorecardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PatchScorecardResponse.ProtoReflect.Descriptor instead.
-func (*PatchScorecardResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *PatchScorecardResponse) GetScorecard() *Scorecard {
-	if x != nil {
-		return x.Scorecard
-	}
-	return nil
-}
-
 type DeleteScorecardResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scorecard     *Scorecard             `protobuf:"bytes,1,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteScorecardResponse) Reset() {
 	*x = DeleteScorecardResponse{}
-	mi := &file_scorecard_proto_msgTypes[12]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1108,7 +1136,7 @@ func (x *DeleteScorecardResponse) String() string {
 func (*DeleteScorecardResponse) ProtoMessage() {}
 
 func (x *DeleteScorecardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[12]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1121,41 +1149,36 @@ func (x *DeleteScorecardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteScorecardResponse.ProtoReflect.Descriptor instead.
 func (*DeleteScorecardResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *DeleteScorecardResponse) GetScorecard() *Scorecard {
-	if x != nil {
-		return x.Scorecard
-	}
-	return nil
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{16}
 }
 
 type SearchScorecardsRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	Page     int32                  `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
-	Size     int32                  `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
-	Q        string                 `protobuf:"bytes,3,opt,name=q,proto3" json:"q,omitempty"`
-	Sort     string                 `protobuf:"bytes,4,opt,name=sort,proto3" json:"sort,omitempty"`
-	Fields   []string               `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
-	Id       []int32                `protobuf:"varint,6,rep,packed,name=id,proto3" json:"id,omitempty"`
-	TeamId   []int64                `protobuf:"varint,7,rep,packed,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
-	Enabled  *bool                  `protobuf:"varint,8,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
-	Archive  *bool                  `protobuf:"varint,9,opt,name=archive,proto3,oneof" json:"archive,omitempty"`
-	Editable *bool                  `protobuf:"varint,10,opt,name=editable,proto3,oneof" json:"editable,omitempty"`
-	// Text of a criterion, matched like q.
-	CriterionText string `protobuf:"bytes,12,opt,name=criterion_text,json=criterionText,proto3" json:"criterion_text,omitempty"`
-	// Non-zero = only forms without teams or with a team of the caller's agent; the user is taken
-	// from the session, the value itself is ignored.
-	TeamFilter      int32             `protobuf:"varint,13,opt,name=team_filter,json=teamFilter,proto3" json:"team_filter,omitempty"`
-	InteractionType []InteractionType `protobuf:"varint,14,rep,packed,name=interaction_type,json=interactionType,proto3,enum=webitel.audit.v1.InteractionType" json:"interaction_type,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Page number, starting from 1. Empty returns the first page.
+	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	// Page size, up to 1000. Empty returns 10 items.
+	Size int32 `protobuf:"varint,2,opt,name=size,proto3" json:"size,omitempty"`
+	// Case-insensitive match of the whole scorecard name or criterion text; "*" matches any characters.
+	Q string `protobuf:"bytes,3,opt,name=q,proto3" json:"q,omitempty"`
+	// Comma-separated: id, name, description, enabled, editable, created_at, updated_at; "-" prefix for descending.
+	// Empty sorts by -created_at.
+	Sort string `protobuf:"bytes,4,opt,name=sort,proto3" json:"sort,omitempty"`
+	// "teams" and "items" are returned only when listed; empty returns all except items.
+	Fields   []string `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
+	Ids      []int64  `protobuf:"varint,6,rep,packed,name=ids,proto3" json:"ids,omitempty"`
+	TeamIds  []int64  `protobuf:"varint,7,rep,packed,name=team_ids,json=teamIds,proto3" json:"team_ids,omitempty"`
+	Enabled  *bool    `protobuf:"varint,8,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
+	Editable *bool    `protobuf:"varint,9,opt,name=editable,proto3,oneof" json:"editable,omitempty"`
+	// Agent's user id: only forms without teams or with a team of this user, those first if sort is empty. 0 = no filter.
+	UserId        int64             `protobuf:"varint,10,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Types         []InteractionType `protobuf:"varint,11,rep,packed,name=types,proto3,enum=webitel.audit.v1.InteractionType" json:"types,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SearchScorecardsRequest) Reset() {
 	*x = SearchScorecardsRequest{}
-	mi := &file_scorecard_proto_msgTypes[13]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1167,7 +1190,7 @@ func (x *SearchScorecardsRequest) String() string {
 func (*SearchScorecardsRequest) ProtoMessage() {}
 
 func (x *SearchScorecardsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[13]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1180,7 +1203,7 @@ func (x *SearchScorecardsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchScorecardsRequest.ProtoReflect.Descriptor instead.
 func (*SearchScorecardsRequest) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{13}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SearchScorecardsRequest) GetPage() int32 {
@@ -1218,16 +1241,16 @@ func (x *SearchScorecardsRequest) GetFields() []string {
 	return nil
 }
 
-func (x *SearchScorecardsRequest) GetId() []int32 {
+func (x *SearchScorecardsRequest) GetIds() []int64 {
 	if x != nil {
-		return x.Id
+		return x.Ids
 	}
 	return nil
 }
 
-func (x *SearchScorecardsRequest) GetTeamId() []int64 {
+func (x *SearchScorecardsRequest) GetTeamIds() []int64 {
 	if x != nil {
-		return x.TeamId
+		return x.TeamIds
 	}
 	return nil
 }
@@ -1239,13 +1262,6 @@ func (x *SearchScorecardsRequest) GetEnabled() bool {
 	return false
 }
 
-func (x *SearchScorecardsRequest) GetArchive() bool {
-	if x != nil && x.Archive != nil {
-		return *x.Archive
-	}
-	return false
-}
-
 func (x *SearchScorecardsRequest) GetEditable() bool {
 	if x != nil && x.Editable != nil {
 		return *x.Editable
@@ -1253,23 +1269,16 @@ func (x *SearchScorecardsRequest) GetEditable() bool {
 	return false
 }
 
-func (x *SearchScorecardsRequest) GetCriterionText() string {
+func (x *SearchScorecardsRequest) GetUserId() int64 {
 	if x != nil {
-		return x.CriterionText
-	}
-	return ""
-}
-
-func (x *SearchScorecardsRequest) GetTeamFilter() int32 {
-	if x != nil {
-		return x.TeamFilter
+		return x.UserId
 	}
 	return 0
 }
 
-func (x *SearchScorecardsRequest) GetInteractionType() []InteractionType {
+func (x *SearchScorecardsRequest) GetTypes() []InteractionType {
 	if x != nil {
-		return x.InteractionType
+		return x.Types
 	}
 	return nil
 }
@@ -1284,7 +1293,7 @@ type SearchScorecardsResponse struct {
 
 func (x *SearchScorecardsResponse) Reset() {
 	*x = SearchScorecardsResponse{}
-	mi := &file_scorecard_proto_msgTypes[14]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1296,7 +1305,7 @@ func (x *SearchScorecardsResponse) String() string {
 func (*SearchScorecardsResponse) ProtoMessage() {}
 
 func (x *SearchScorecardsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[14]
+	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1309,7 +1318,7 @@ func (x *SearchScorecardsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchScorecardsResponse.ProtoReflect.Descriptor instead.
 func (*SearchScorecardsResponse) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{14}
+	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SearchScorecardsResponse) GetNext() bool {
@@ -1326,121 +1335,13 @@ func (x *SearchScorecardsResponse) GetItems() []*Scorecard {
 	return nil
 }
 
-type Criterion_Option struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Score float32                `protobuf:"fixed32,2,opt,name=score,proto3" json:"score,omitempty"`
-	// Сomment is mandatory for this option.
-	RequireComment bool `protobuf:"varint,3,opt,name=require_comment,json=requireComment,proto3" json:"require_comment,omitempty"`
-	// Existing row: send its uuid back. New row: leave empty or use any short key that is not a uuid; the server
-	// issues the uuid (the response carries it).
-	Id string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
-	// Ignored on input: the server assigns positions from the array order.
-	Position      int32 `protobuf:"varint,5,opt,name=position,proto3" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
+var File_webitel_audit_v1_scorecard_proto protoreflect.FileDescriptor
 
-func (x *Criterion_Option) Reset() {
-	*x = Criterion_Option{}
-	mi := &file_scorecard_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Criterion_Option) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Criterion_Option) ProtoMessage() {}
-
-func (x *Criterion_Option) ProtoReflect() protoreflect.Message {
-	mi := &file_scorecard_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Criterion_Option.ProtoReflect.Descriptor instead.
-func (*Criterion_Option) Descriptor() ([]byte, []int) {
-	return file_scorecard_proto_rawDescGZIP(), []int{1, 0}
-}
-
-func (x *Criterion_Option) GetName() string {
-	if x != nil {
-		return x.Name
-	}
-	return ""
-}
-
-func (x *Criterion_Option) GetScore() float32 {
-	if x != nil {
-		return x.Score
-	}
-	return 0
-}
-
-func (x *Criterion_Option) GetRequireComment() bool {
-	if x != nil {
-		return x.RequireComment
-	}
-	return false
-}
-
-func (x *Criterion_Option) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
-}
-
-func (x *Criterion_Option) GetPosition() int32 {
-	if x != nil {
-		return x.Position
-	}
-	return 0
-}
-
-var File_scorecard_proto protoreflect.FileDescriptor
-
-const file_scorecard_proto_rawDesc = "" +
+const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\n" +
-	"\x0fscorecard.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1aproto/webitel/option.proto\"O\n" +
-	"\rCriteriaGroup\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
-	"\bposition\x18\x03 \x01(\x05R\bposition\"\xbb\x05\n" +
-	"\tCriterion\x12=\n" +
-	"\x04type\x18\x01 \x01(\x0e2\x1f.webitel.audit.v1.CriterionTypeB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04type\x12\x1a\n" +
-	"\brequired\x18\x02 \x01(\bR\brequired\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\x12\x10\n" +
-	"\x03min\x18\x04 \x01(\x05R\x03min\x12\x10\n" +
-	"\x03max\x18\x05 \x01(\x05R\x03max\x12<\n" +
-	"\aoptions\x18\x06 \x03(\v2\".webitel.audit.v1.Criterion.OptionR\aoptions\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12-\n" +
-	"\x12critical_violation\x18\b \x01(\bR\x11criticalViolation\x12\x19\n" +
-	"\ballow_na\x18\t \x01(\bR\aallowNa\x12/\n" +
-	"\x06weight\x18\n" +
-	" \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00$@)\x00\x00\x00\x00\x00\x00\x00\x00R\x06weight\x12'\n" +
-	"\x0frequire_comment\x18\v \x01(\bR\x0erequireComment\x120\n" +
-	"\x11comment_threshold\x18\f \x01(\x05H\x00R\x10commentThreshold\x88\x01\x01\x12\x0e\n" +
-	"\x02id\x18\r \x01(\tR\x02id\x12\x19\n" +
-	"\bgroup_id\x18\x0e \x01(\tR\agroupId\x12\x1a\n" +
-	"\bposition\x18\x0f \x01(\x05R\bposition\x1a\x87\x01\n" +
-	"\x06Option\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
-	"\x05score\x18\x02 \x01(\x02R\x05score\x12'\n" +
-	"\x0frequire_comment\x18\x03 \x01(\bR\x0erequireComment\x12\x0e\n" +
-	"\x02id\x18\x04 \x01(\tR\x02id\x12\x1a\n" +
-	"\bposition\x18\x05 \x01(\x05R\bpositionB\x14\n" +
-	"\x12_comment_threshold\"\xc6\x04\n" +
+	" webitel/audit/v1/scorecard.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1aproto/webitel/option.proto\"\xdf\x03\n" +
 	"\tScorecard\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x05R\x02id\x12\x1d\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
 	"created_at\x18\x02 \x01(\x03R\tcreatedAt\x12.\n" +
 	"\n" +
@@ -1448,216 +1349,224 @@ const file_scorecard_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x04 \x01(\x03R\tupdatedAt\x12.\n" +
 	"\n" +
-	"updated_by\x18\x05 \x01(\v2\x0f.general.LookupR\tupdatedBy\x12\x12\n" +
-	"\x04name\x18\x06 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\a \x01(\tR\vdescription\x12\x18\n" +
-	"\aenabled\x18\b \x01(\bR\aenabled\x127\n" +
-	"\bcriteria\x18\t \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\x12%\n" +
+	"updated_by\x18\x05 \x01(\v2\x0f.general.LookupR\tupdatedBy\x12!\n" +
+	"\x04name\x18\x06 \x01(\tB\r\xbaH\n" +
+	"\xd8\x01\x01r\x05\x10\x03\x18\x80\x02R\x04name\x12*\n" +
+	"\vdescription\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x84\x04R\vdescription\x12\x18\n" +
+	"\aenabled\x18\b \x01(\bR\aenabled\x12,\n" +
+	"\x05items\x18\t \x03(\v2\x16.webitel.audit.v1.ItemR\x05items\x12%\n" +
 	"\x05teams\x18\n" +
-	" \x03(\v2\x0f.general.LookupR\x05teams\x12\x18\n" +
-	"\aarchive\x18\v \x01(\bR\aarchive\x12\x1a\n" +
-	"\beditable\x18\f \x01(\bR\beditable\x12[\n" +
-	"\x10interaction_type\x18\r \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\r\xbaH\n" +
-	"\x92\x01\a\"\x05\x82\x01\x02\x10\x01R\x0finteractionType\x12H\n" +
-	"\x0fcriteria_groups\x18\x0e \x03(\v2\x1f.webitel.audit.v1.CriteriaGroupR\x0ecriteriaGroups\"\x85\x03\n" +
-	"\x16CreateScorecardRequest\x12\x1e\n" +
-	"\x04name\x18\x01 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x03\x18\x80\x02R\x04name\x12*\n" +
-	"\vdescription\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x84\x04R\vdescription\x12\x18\n" +
-	"\aenabled\x18\x03 \x01(\bR\aenabled\x127\n" +
-	"\bcriteria\x18\x04 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\x12%\n" +
-	"\x05teams\x18\x05 \x03(\v2\x0f.general.LookupR\x05teams\x12[\n" +
-	"\x10interaction_type\x18\x06 \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\r\xbaH\n" +
-	"\x92\x01\a\"\x05\x82\x01\x02\x10\x01R\x0finteractionType\x12H\n" +
-	"\x0fcriteria_groups\x18\a \x03(\v2\x1f.webitel.audit.v1.CriteriaGroupR\x0ecriteriaGroups\"/\n" +
-	"\x14ReadScorecardRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\"\xb8\x03\n" +
-	"\x16UpdateScorecardRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\x12\x1e\n" +
+	" \x03(\v2\x0f.general.LookupR\x05teams\x12\x1a\n" +
+	"\beditable\x18\v \x01(\bR\beditable\x12J\n" +
+	"\x05types\x18\f \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x05types\"\x83\x01\n" +
+	"\x04Item\x12;\n" +
+	"\tcriterion\x18\x01 \x01(\v2\x1b.webitel.audit.v1.CriterionH\x00R\tcriterion\x12/\n" +
+	"\x05group\x18\x02 \x01(\v2\x17.webitel.audit.v1.GroupH\x00R\x05groupB\r\n" +
+	"\x04kind\x12\x05\xbaH\x02\b\x01\"}\n" +
+	"\x05Group\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
 	"\x04name\x18\x02 \x01(\tB\n" +
-	"\xbaH\ar\x05\x10\x03\x18\x80\x02R\x04name\x12*\n" +
-	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x84\x04R\vdescription\x12\x18\n" +
-	"\aenabled\x18\x04 \x01(\bR\aenabled\x127\n" +
-	"\bcriteria\x18\x05 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\x12%\n" +
-	"\x05teams\x18\x06 \x03(\v2\x0f.general.LookupR\x05teams\x12\x18\n" +
-	"\aarchive\x18\a \x01(\bR\aarchive\x12[\n" +
-	"\x10interaction_type\x18\b \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\r\xbaH\n" +
-	"\x92\x01\a\"\x05\x82\x01\x02\x10\x01R\x0finteractionType\x12H\n" +
-	"\x0fcriteria_groups\x18\t \x03(\v2\x1f.webitel.audit.v1.CriteriaGroupR\x0ecriteriaGroups\"\xc1\x03\n" +
-	"\x15PatchScorecardRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\x12\x1e\n" +
-	"\vx_json_mask\x18\x02 \x03(\tR\txJsonMask\x12\x12\n" +
-	"\x04name\x18\x03 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x18\n" +
-	"\aenabled\x18\x05 \x01(\bR\aenabled\x127\n" +
-	"\bcriteria\x18\x06 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\x12%\n" +
-	"\x05teams\x18\a \x03(\v2\x0f.general.LookupR\x05teams\x12\x18\n" +
-	"\aarchive\x18\b \x01(\bR\aarchive\x12[\n" +
-	"\x10interaction_type\x18\t \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\r\xbaH\n" +
-	"\x92\x01\a\"\x05\x82\x01\x02\x10\x01R\x0finteractionType\x12H\n" +
-	"\x0fcriteria_groups\x18\n" +
-	" \x03(\v2\x1f.webitel.audit.v1.CriteriaGroupR\x0ecriteriaGroups\"1\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x04name\x127\n" +
+	"\bcriteria\x18\x03 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\"\xfb\x02\n" +
+	"\tCriterion\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
+	"\x04text\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\xd0\x0fR\x04text\x12*\n" +
+	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x90NR\vdescription\x12\x1a\n" +
+	"\brequired\x18\x04 \x01(\bR\brequired\x12\x19\n" +
+	"\ballow_na\x18\x05 \x01(\bR\aallowNa\x12/\n" +
+	"\x06weight\x18\x06 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00$@)\x00\x00\x00\x00\x00\x00\xf0?R\x06weight\x12/\n" +
+	"\x05score\x18\n" +
+	" \x01(\v2\x17.webitel.audit.v1.ScoreH\x00R\x05score\x122\n" +
+	"\x06choice\x18\v \x01(\v2\x18.webitel.audit.v1.ChoiceH\x00R\x06choice\x12)\n" +
+	"\x03yes\x18\f \x01(\v2\x15.webitel.audit.v1.YesH\x00R\x03yesB\r\n" +
+	"\x04kind\x12\x05\xbaH\x02\b\x01\"\xd5\x02\n" +
+	"\x05Score\x12:\n" +
+	"\x05scale\x18\x01 \x01(\v2\x1c.webitel.audit.v1.ScoreRangeB\x06\xbaH\x03\xc8\x01\x01R\x05scale\x120\n" +
+	"\x11comment_threshold\x18\x02 \x01(\x05H\x00R\x10commentThreshold\x88\x01\x01:\xc7\x01\xbaH\xc3\x01\x1a\xc0\x01\n" +
+	"\x17score.comment_threshold\x12*comment_threshold must be within the scale\x1ay!has(this.comment_threshold) || (this.comment_threshold >= this.scale.first && this.comment_threshold <= this.scale.last)B\x14\n" +
+	"\x12_comment_threshold\"\xad\x01\n" +
+	"\n" +
+	"ScoreRange\x12(\n" +
+	"\x05first\x18\x01 \x01(\x05B\x12\xbaH\x0f\x1a\r\x18\x0f(\xf1\xff\xff\xff\xff\xff\xff\xff\xff\x01R\x05first\x12\x1d\n" +
+	"\x04last\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x0f(\x00R\x04last:V\xbaHS\x1aQ\n" +
+	"\x11score_range.order\x12#first must not be greater than last\x1a\x17this.first <= this.last\"\xc0\x01\n" +
+	"\x06Choice\x12>\n" +
+	"\aoptions\x18\x01 \x03(\v2\x18.webitel.audit.v1.OptionB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x102R\aoptions:v\xbaHs\x1aq\n" +
+	"\x1achoice.non_negative_option\x12+at least one option score must be 0 or more\x1a&this.options.exists(o, o.score >= 0.0)\"\x97\x01\n" +
+	"\x06Option\x12\x1b\n" +
+	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
+	"\x04name\x18\x02 \x01(\tB\n" +
+	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x04name\x12%\n" +
+	"\x05score\x18\x03 \x01(\x02B\x0f\xbaH\f\n" +
+	"\n" +
+	"\x1d\x00\x00pA-\x00\x00p\xc1R\x05score\x12)\n" +
+	"\x10comment_required\x18\x04 \x01(\bR\x0fcommentRequired\"L\n" +
+	"\x03Yes\x12\x1a\n" +
+	"\bcritical\x18\x01 \x01(\bR\bcritical\x12)\n" +
+	"\x10comment_required\x18\x02 \x01(\bR\x0fcommentRequired\"[\n" +
+	"\x16CreateScorecardRequest\x12A\n" +
+	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\"/\n" +
+	"\x14ReadScorecardRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"\xb9\x01\n" +
+	"\x16UpdateScorecardRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x12A\n" +
+	"\tscorecard\x18\x02 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\x12C\n" +
+	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x06\xbaH\x03\xc8\x01\x01R\n" +
+	"updateMask\"1\n" +
 	"\x16DeleteScorecardRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02 \x00R\x02id\"T\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"T\n" +
 	"\x17CreateScorecardResponse\x129\n" +
 	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"R\n" +
 	"\x15ReadScorecardResponse\x129\n" +
 	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"T\n" +
 	"\x17UpdateScorecardResponse\x129\n" +
-	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"S\n" +
-	"\x16PatchScorecardResponse\x129\n" +
-	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"T\n" +
-	"\x17DeleteScorecardResponse\x129\n" +
-	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"\xcf\x03\n" +
-	"\x17SearchScorecardsRequest\x12\x12\n" +
-	"\x04page\x18\x01 \x01(\x05R\x04page\x12\x12\n" +
-	"\x04size\x18\x02 \x01(\x05R\x04size\x12\f\n" +
+	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"\x19\n" +
+	"\x17DeleteScorecardResponse\"\xf9\x02\n" +
+	"\x17SearchScorecardsRequest\x12\x1b\n" +
+	"\x04page\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x04page\x12\x1e\n" +
+	"\x04size\x18\x02 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\x04size\x12\f\n" +
 	"\x01q\x18\x03 \x01(\tR\x01q\x12\x12\n" +
 	"\x04sort\x18\x04 \x01(\tR\x04sort\x12\x16\n" +
-	"\x06fields\x18\x05 \x03(\tR\x06fields\x12\x0e\n" +
-	"\x02id\x18\x06 \x03(\x05R\x02id\x12\x17\n" +
-	"\ateam_id\x18\a \x03(\x03R\x06teamId\x12\x1d\n" +
-	"\aenabled\x18\b \x01(\bH\x00R\aenabled\x88\x01\x01\x12\x1d\n" +
-	"\aarchive\x18\t \x01(\bH\x01R\aarchive\x88\x01\x01\x12\x1f\n" +
-	"\beditable\x18\n" +
-	" \x01(\bH\x02R\beditable\x88\x01\x01\x12%\n" +
-	"\x0ecriterion_text\x18\f \x01(\tR\rcriterionText\x12\x1f\n" +
-	"\vteam_filter\x18\r \x01(\x05R\n" +
-	"teamFilter\x12]\n" +
-	"\x10interaction_type\x18\x0e \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x0finteractionTypeB\n" +
+	"\x06fields\x18\x05 \x03(\tR\x06fields\x12\x10\n" +
+	"\x03ids\x18\x06 \x03(\x03R\x03ids\x12\x19\n" +
+	"\bteam_ids\x18\a \x03(\x03R\ateamIds\x12\x1d\n" +
+	"\aenabled\x18\b \x01(\bH\x00R\aenabled\x88\x01\x01\x12\x1f\n" +
+	"\beditable\x18\t \x01(\bH\x01R\beditable\x88\x01\x01\x12\x17\n" +
+	"\auser_id\x18\n" +
+	" \x01(\x03R\x06userId\x12H\n" +
+	"\x05types\x18\v \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x05typesB\n" +
 	"\n" +
-	"\b_enabledB\n" +
-	"\n" +
-	"\b_archiveB\v\n" +
+	"\b_enabledB\v\n" +
 	"\t_editable\"a\n" +
 	"\x18SearchScorecardsResponse\x12\x12\n" +
 	"\x04next\x18\x01 \x01(\bR\x04next\x121\n" +
-	"\x05items\x18\x02 \x03(\v2\x1b.webitel.audit.v1.ScorecardR\x05items*|\n" +
-	"\rCriterionType\x12\x1e\n" +
-	"\x1aCRITERION_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
-	"\x14CRITERION_TYPE_SCORE\x10\x01\x12\x19\n" +
-	"\x15CRITERION_TYPE_OPTION\x10\x02\x12\x16\n" +
-	"\x12CRITERION_TYPE_YES\x10\x03*\x85\x01\n" +
+	"\x05items\x18\x02 \x03(\v2\x1b.webitel.audit.v1.ScorecardR\x05items*\x85\x01\n" +
 	"\x0fInteractionType\x12 \n" +
 	"\x1cINTERACTION_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15INTERACTION_TYPE_CALL\x10\x01\x12\x19\n" +
 	"\x15INTERACTION_TYPE_CHAT\x10\x02\x12\x1a\n" +
-	"\x16INTERACTION_TYPE_EMAIL\x10\x032\x91\a\n" +
-	"\x10ScorecardService\x12\x8b\x01\n" +
-	"\x0fCreateScorecard\x12(.webitel.audit.v1.CreateScorecardRequest\x1a).webitel.audit.v1.CreateScorecardResponse\"#\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02\x19:\x01*\"\x14/v1/audit/scorecards\x12\x8b\x01\n" +
+	"\x16INTERACTION_TYPE_EMAIL\x10\x032\x91\x06\n" +
+	"\x10ScorecardService\x12\x93\x01\n" +
+	"\x0fCreateScorecard\x12(.webitel.audit.v1.CreateScorecardRequest\x1a).webitel.audit.v1.CreateScorecardResponse\"+\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02!:\tscorecard\"\x14/v1/audit/scorecards\x12\x8b\x01\n" +
 	"\x10SearchScorecards\x12).webitel.audit.v1.SearchScorecardsRequest\x1a*.webitel.audit.v1.SearchScorecardsResponse\" \x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/audit/scorecards\x12\x87\x01\n" +
-	"\rReadScorecard\x12&.webitel.audit.v1.ReadScorecardRequest\x1a'.webitel.audit.v1.ReadScorecardResponse\"%\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/audit/scorecards/{id}\x12\x90\x01\n" +
-	"\x0fUpdateScorecard\x12(.webitel.audit.v1.UpdateScorecardRequest\x1a).webitel.audit.v1.UpdateScorecardResponse\"(\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02\x1e:\x01*\x1a\x19/v1/audit/scorecards/{id}\x12\x8d\x01\n" +
-	"\x0ePatchScorecard\x12'.webitel.audit.v1.PatchScorecardRequest\x1a(.webitel.audit.v1.PatchScorecardResponse\"(\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02\x1e:\x01*2\x19/v1/audit/scorecards/{id}\x12\x8d\x01\n" +
+	"\rReadScorecard\x12&.webitel.audit.v1.ReadScorecardRequest\x1a'.webitel.audit.v1.ReadScorecardResponse\"%\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/audit/scorecards/{id}\x12\x98\x01\n" +
+	"\x0fUpdateScorecard\x12(.webitel.audit.v1.UpdateScorecardRequest\x1a).webitel.audit.v1.UpdateScorecardResponse\"0\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02&:\tscorecard2\x19/v1/audit/scorecards/{id}\x12\x8d\x01\n" +
 	"\x0fDeleteScorecard\x12(.webitel.audit.v1.DeleteScorecardRequest\x1a).webitel.audit.v1.DeleteScorecardResponse\"%\x90\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1b*\x19/v1/audit/scorecards/{id}\x1a$\x8a\xb5\x18\rcc_audit_form\x92\xb5\x18\x0fQUALITY_AUDITORB\xc2\x01\n" +
 	"\x14com.webitel.audit.v1B\x0eScorecardProtoP\x01Z8github.com/webitel/webitel-audit/gen/go/audit/v1;auditv1\xa2\x02\x03WAX\xaa\x02\x10Webitel.Audit.V1\xca\x02\x10Webitel\\Audit\\V1\xe2\x02\x1cWebitel\\Audit\\V1\\GPBMetadata\xea\x02\x12Webitel::Audit::V1b\x06proto3"
 
 var (
-	file_scorecard_proto_rawDescOnce sync.Once
-	file_scorecard_proto_rawDescData []byte
+	file_webitel_audit_v1_scorecard_proto_rawDescOnce sync.Once
+	file_webitel_audit_v1_scorecard_proto_rawDescData []byte
 )
 
-func file_scorecard_proto_rawDescGZIP() []byte {
-	file_scorecard_proto_rawDescOnce.Do(func() {
-		file_scorecard_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_scorecard_proto_rawDesc), len(file_scorecard_proto_rawDesc)))
+func file_webitel_audit_v1_scorecard_proto_rawDescGZIP() []byte {
+	file_webitel_audit_v1_scorecard_proto_rawDescOnce.Do(func() {
+		file_webitel_audit_v1_scorecard_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_webitel_audit_v1_scorecard_proto_rawDesc), len(file_webitel_audit_v1_scorecard_proto_rawDesc)))
 	})
-	return file_scorecard_proto_rawDescData
+	return file_webitel_audit_v1_scorecard_proto_rawDescData
 }
 
-var file_scorecard_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_scorecard_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
-var file_scorecard_proto_goTypes = []any{
-	(CriterionType)(0),               // 0: webitel.audit.v1.CriterionType
-	(InteractionType)(0),             // 1: webitel.audit.v1.InteractionType
-	(*CriteriaGroup)(nil),            // 2: webitel.audit.v1.CriteriaGroup
-	(*Criterion)(nil),                // 3: webitel.audit.v1.Criterion
-	(*Scorecard)(nil),                // 4: webitel.audit.v1.Scorecard
-	(*CreateScorecardRequest)(nil),   // 5: webitel.audit.v1.CreateScorecardRequest
-	(*ReadScorecardRequest)(nil),     // 6: webitel.audit.v1.ReadScorecardRequest
-	(*UpdateScorecardRequest)(nil),   // 7: webitel.audit.v1.UpdateScorecardRequest
-	(*PatchScorecardRequest)(nil),    // 8: webitel.audit.v1.PatchScorecardRequest
-	(*DeleteScorecardRequest)(nil),   // 9: webitel.audit.v1.DeleteScorecardRequest
-	(*CreateScorecardResponse)(nil),  // 10: webitel.audit.v1.CreateScorecardResponse
-	(*ReadScorecardResponse)(nil),    // 11: webitel.audit.v1.ReadScorecardResponse
-	(*UpdateScorecardResponse)(nil),  // 12: webitel.audit.v1.UpdateScorecardResponse
-	(*PatchScorecardResponse)(nil),   // 13: webitel.audit.v1.PatchScorecardResponse
-	(*DeleteScorecardResponse)(nil),  // 14: webitel.audit.v1.DeleteScorecardResponse
-	(*SearchScorecardsRequest)(nil),  // 15: webitel.audit.v1.SearchScorecardsRequest
-	(*SearchScorecardsResponse)(nil), // 16: webitel.audit.v1.SearchScorecardsResponse
-	(*Criterion_Option)(nil),         // 17: webitel.audit.v1.Criterion.Option
-	(*Lookup)(nil),                   // 18: general.Lookup
+var file_webitel_audit_v1_scorecard_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_webitel_audit_v1_scorecard_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_webitel_audit_v1_scorecard_proto_goTypes = []any{
+	(InteractionType)(0),             // 0: webitel.audit.v1.InteractionType
+	(*Scorecard)(nil),                // 1: webitel.audit.v1.Scorecard
+	(*Item)(nil),                     // 2: webitel.audit.v1.Item
+	(*Group)(nil),                    // 3: webitel.audit.v1.Group
+	(*Criterion)(nil),                // 4: webitel.audit.v1.Criterion
+	(*Score)(nil),                    // 5: webitel.audit.v1.Score
+	(*ScoreRange)(nil),               // 6: webitel.audit.v1.ScoreRange
+	(*Choice)(nil),                   // 7: webitel.audit.v1.Choice
+	(*Option)(nil),                   // 8: webitel.audit.v1.Option
+	(*Yes)(nil),                      // 9: webitel.audit.v1.Yes
+	(*CreateScorecardRequest)(nil),   // 10: webitel.audit.v1.CreateScorecardRequest
+	(*ReadScorecardRequest)(nil),     // 11: webitel.audit.v1.ReadScorecardRequest
+	(*UpdateScorecardRequest)(nil),   // 12: webitel.audit.v1.UpdateScorecardRequest
+	(*DeleteScorecardRequest)(nil),   // 13: webitel.audit.v1.DeleteScorecardRequest
+	(*CreateScorecardResponse)(nil),  // 14: webitel.audit.v1.CreateScorecardResponse
+	(*ReadScorecardResponse)(nil),    // 15: webitel.audit.v1.ReadScorecardResponse
+	(*UpdateScorecardResponse)(nil),  // 16: webitel.audit.v1.UpdateScorecardResponse
+	(*DeleteScorecardResponse)(nil),  // 17: webitel.audit.v1.DeleteScorecardResponse
+	(*SearchScorecardsRequest)(nil),  // 18: webitel.audit.v1.SearchScorecardsRequest
+	(*SearchScorecardsResponse)(nil), // 19: webitel.audit.v1.SearchScorecardsResponse
+	(*Lookup)(nil),                   // 20: general.Lookup
+	(*fieldmaskpb.FieldMask)(nil),    // 21: google.protobuf.FieldMask
 }
-var file_scorecard_proto_depIdxs = []int32{
-	0,  // 0: webitel.audit.v1.Criterion.type:type_name -> webitel.audit.v1.CriterionType
-	17, // 1: webitel.audit.v1.Criterion.options:type_name -> webitel.audit.v1.Criterion.Option
-	18, // 2: webitel.audit.v1.Scorecard.created_by:type_name -> general.Lookup
-	18, // 3: webitel.audit.v1.Scorecard.updated_by:type_name -> general.Lookup
-	3,  // 4: webitel.audit.v1.Scorecard.criteria:type_name -> webitel.audit.v1.Criterion
-	18, // 5: webitel.audit.v1.Scorecard.teams:type_name -> general.Lookup
-	1,  // 6: webitel.audit.v1.Scorecard.interaction_type:type_name -> webitel.audit.v1.InteractionType
-	2,  // 7: webitel.audit.v1.Scorecard.criteria_groups:type_name -> webitel.audit.v1.CriteriaGroup
-	3,  // 8: webitel.audit.v1.CreateScorecardRequest.criteria:type_name -> webitel.audit.v1.Criterion
-	18, // 9: webitel.audit.v1.CreateScorecardRequest.teams:type_name -> general.Lookup
-	1,  // 10: webitel.audit.v1.CreateScorecardRequest.interaction_type:type_name -> webitel.audit.v1.InteractionType
-	2,  // 11: webitel.audit.v1.CreateScorecardRequest.criteria_groups:type_name -> webitel.audit.v1.CriteriaGroup
-	3,  // 12: webitel.audit.v1.UpdateScorecardRequest.criteria:type_name -> webitel.audit.v1.Criterion
-	18, // 13: webitel.audit.v1.UpdateScorecardRequest.teams:type_name -> general.Lookup
-	1,  // 14: webitel.audit.v1.UpdateScorecardRequest.interaction_type:type_name -> webitel.audit.v1.InteractionType
-	2,  // 15: webitel.audit.v1.UpdateScorecardRequest.criteria_groups:type_name -> webitel.audit.v1.CriteriaGroup
-	3,  // 16: webitel.audit.v1.PatchScorecardRequest.criteria:type_name -> webitel.audit.v1.Criterion
-	18, // 17: webitel.audit.v1.PatchScorecardRequest.teams:type_name -> general.Lookup
-	1,  // 18: webitel.audit.v1.PatchScorecardRequest.interaction_type:type_name -> webitel.audit.v1.InteractionType
-	2,  // 19: webitel.audit.v1.PatchScorecardRequest.criteria_groups:type_name -> webitel.audit.v1.CriteriaGroup
-	4,  // 20: webitel.audit.v1.CreateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	4,  // 21: webitel.audit.v1.ReadScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	4,  // 22: webitel.audit.v1.UpdateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	4,  // 23: webitel.audit.v1.PatchScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	4,  // 24: webitel.audit.v1.DeleteScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	1,  // 25: webitel.audit.v1.SearchScorecardsRequest.interaction_type:type_name -> webitel.audit.v1.InteractionType
-	4,  // 26: webitel.audit.v1.SearchScorecardsResponse.items:type_name -> webitel.audit.v1.Scorecard
-	5,  // 27: webitel.audit.v1.ScorecardService.CreateScorecard:input_type -> webitel.audit.v1.CreateScorecardRequest
-	15, // 28: webitel.audit.v1.ScorecardService.SearchScorecards:input_type -> webitel.audit.v1.SearchScorecardsRequest
-	6,  // 29: webitel.audit.v1.ScorecardService.ReadScorecard:input_type -> webitel.audit.v1.ReadScorecardRequest
-	7,  // 30: webitel.audit.v1.ScorecardService.UpdateScorecard:input_type -> webitel.audit.v1.UpdateScorecardRequest
-	8,  // 31: webitel.audit.v1.ScorecardService.PatchScorecard:input_type -> webitel.audit.v1.PatchScorecardRequest
-	9,  // 32: webitel.audit.v1.ScorecardService.DeleteScorecard:input_type -> webitel.audit.v1.DeleteScorecardRequest
-	10, // 33: webitel.audit.v1.ScorecardService.CreateScorecard:output_type -> webitel.audit.v1.CreateScorecardResponse
-	16, // 34: webitel.audit.v1.ScorecardService.SearchScorecards:output_type -> webitel.audit.v1.SearchScorecardsResponse
-	11, // 35: webitel.audit.v1.ScorecardService.ReadScorecard:output_type -> webitel.audit.v1.ReadScorecardResponse
-	12, // 36: webitel.audit.v1.ScorecardService.UpdateScorecard:output_type -> webitel.audit.v1.UpdateScorecardResponse
-	13, // 37: webitel.audit.v1.ScorecardService.PatchScorecard:output_type -> webitel.audit.v1.PatchScorecardResponse
-	14, // 38: webitel.audit.v1.ScorecardService.DeleteScorecard:output_type -> webitel.audit.v1.DeleteScorecardResponse
-	33, // [33:39] is the sub-list for method output_type
-	27, // [27:33] is the sub-list for method input_type
-	27, // [27:27] is the sub-list for extension type_name
-	27, // [27:27] is the sub-list for extension extendee
-	0,  // [0:27] is the sub-list for field type_name
+var file_webitel_audit_v1_scorecard_proto_depIdxs = []int32{
+	20, // 0: webitel.audit.v1.Scorecard.created_by:type_name -> general.Lookup
+	20, // 1: webitel.audit.v1.Scorecard.updated_by:type_name -> general.Lookup
+	2,  // 2: webitel.audit.v1.Scorecard.items:type_name -> webitel.audit.v1.Item
+	20, // 3: webitel.audit.v1.Scorecard.teams:type_name -> general.Lookup
+	0,  // 4: webitel.audit.v1.Scorecard.types:type_name -> webitel.audit.v1.InteractionType
+	4,  // 5: webitel.audit.v1.Item.criterion:type_name -> webitel.audit.v1.Criterion
+	3,  // 6: webitel.audit.v1.Item.group:type_name -> webitel.audit.v1.Group
+	4,  // 7: webitel.audit.v1.Group.criteria:type_name -> webitel.audit.v1.Criterion
+	5,  // 8: webitel.audit.v1.Criterion.score:type_name -> webitel.audit.v1.Score
+	7,  // 9: webitel.audit.v1.Criterion.choice:type_name -> webitel.audit.v1.Choice
+	9,  // 10: webitel.audit.v1.Criterion.yes:type_name -> webitel.audit.v1.Yes
+	6,  // 11: webitel.audit.v1.Score.scale:type_name -> webitel.audit.v1.ScoreRange
+	8,  // 12: webitel.audit.v1.Choice.options:type_name -> webitel.audit.v1.Option
+	1,  // 13: webitel.audit.v1.CreateScorecardRequest.scorecard:type_name -> webitel.audit.v1.Scorecard
+	1,  // 14: webitel.audit.v1.UpdateScorecardRequest.scorecard:type_name -> webitel.audit.v1.Scorecard
+	21, // 15: webitel.audit.v1.UpdateScorecardRequest.update_mask:type_name -> google.protobuf.FieldMask
+	1,  // 16: webitel.audit.v1.CreateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	1,  // 17: webitel.audit.v1.ReadScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	1,  // 18: webitel.audit.v1.UpdateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	0,  // 19: webitel.audit.v1.SearchScorecardsRequest.types:type_name -> webitel.audit.v1.InteractionType
+	1,  // 20: webitel.audit.v1.SearchScorecardsResponse.items:type_name -> webitel.audit.v1.Scorecard
+	10, // 21: webitel.audit.v1.ScorecardService.CreateScorecard:input_type -> webitel.audit.v1.CreateScorecardRequest
+	18, // 22: webitel.audit.v1.ScorecardService.SearchScorecards:input_type -> webitel.audit.v1.SearchScorecardsRequest
+	11, // 23: webitel.audit.v1.ScorecardService.ReadScorecard:input_type -> webitel.audit.v1.ReadScorecardRequest
+	12, // 24: webitel.audit.v1.ScorecardService.UpdateScorecard:input_type -> webitel.audit.v1.UpdateScorecardRequest
+	13, // 25: webitel.audit.v1.ScorecardService.DeleteScorecard:input_type -> webitel.audit.v1.DeleteScorecardRequest
+	14, // 26: webitel.audit.v1.ScorecardService.CreateScorecard:output_type -> webitel.audit.v1.CreateScorecardResponse
+	19, // 27: webitel.audit.v1.ScorecardService.SearchScorecards:output_type -> webitel.audit.v1.SearchScorecardsResponse
+	15, // 28: webitel.audit.v1.ScorecardService.ReadScorecard:output_type -> webitel.audit.v1.ReadScorecardResponse
+	16, // 29: webitel.audit.v1.ScorecardService.UpdateScorecard:output_type -> webitel.audit.v1.UpdateScorecardResponse
+	17, // 30: webitel.audit.v1.ScorecardService.DeleteScorecard:output_type -> webitel.audit.v1.DeleteScorecardResponse
+	26, // [26:31] is the sub-list for method output_type
+	21, // [21:26] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
-func init() { file_scorecard_proto_init() }
-func file_scorecard_proto_init() {
-	if File_scorecard_proto != nil {
+func init() { file_webitel_audit_v1_scorecard_proto_init() }
+func file_webitel_audit_v1_scorecard_proto_init() {
+	if File_webitel_audit_v1_scorecard_proto != nil {
 		return
 	}
 	file_general_proto_init()
-	file_scorecard_proto_msgTypes[1].OneofWrappers = []any{}
-	file_scorecard_proto_msgTypes[13].OneofWrappers = []any{}
+	file_webitel_audit_v1_scorecard_proto_msgTypes[1].OneofWrappers = []any{
+		(*Item_Criterion)(nil),
+		(*Item_Group)(nil),
+	}
+	file_webitel_audit_v1_scorecard_proto_msgTypes[3].OneofWrappers = []any{
+		(*Criterion_Score)(nil),
+		(*Criterion_Choice)(nil),
+		(*Criterion_Yes)(nil),
+	}
+	file_webitel_audit_v1_scorecard_proto_msgTypes[4].OneofWrappers = []any{}
+	file_webitel_audit_v1_scorecard_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_scorecard_proto_rawDesc), len(file_scorecard_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   16,
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_webitel_audit_v1_scorecard_proto_rawDesc), len(file_webitel_audit_v1_scorecard_proto_rawDesc)),
+			NumEnums:      1,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_scorecard_proto_goTypes,
-		DependencyIndexes: file_scorecard_proto_depIdxs,
-		EnumInfos:         file_scorecard_proto_enumTypes,
-		MessageInfos:      file_scorecard_proto_msgTypes,
+		GoTypes:           file_webitel_audit_v1_scorecard_proto_goTypes,
+		DependencyIndexes: file_webitel_audit_v1_scorecard_proto_depIdxs,
+		EnumInfos:         file_webitel_audit_v1_scorecard_proto_enumTypes,
+		MessageInfos:      file_webitel_audit_v1_scorecard_proto_msgTypes,
 	}.Build()
-	File_scorecard_proto = out.File
-	file_scorecard_proto_goTypes = nil
-	file_scorecard_proto_depIdxs = nil
+	File_webitel_audit_v1_scorecard_proto = out.File
+	file_webitel_audit_v1_scorecard_proto_goTypes = nil
+	file_webitel_audit_v1_scorecard_proto_depIdxs = nil
 }

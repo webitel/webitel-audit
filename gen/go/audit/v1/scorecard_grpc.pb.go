@@ -2,7 +2,7 @@
 // versions:
 // - protoc-gen-go-grpc v1.6.2
 // - protoc             (unknown)
-// source: scorecard.proto
+// source: webitel/audit/v1/scorecard.proto
 
 package auditv1
 
@@ -23,7 +23,6 @@ const (
 	ScorecardService_SearchScorecards_FullMethodName = "/webitel.audit.v1.ScorecardService/SearchScorecards"
 	ScorecardService_ReadScorecard_FullMethodName    = "/webitel.audit.v1.ScorecardService/ReadScorecard"
 	ScorecardService_UpdateScorecard_FullMethodName  = "/webitel.audit.v1.ScorecardService/UpdateScorecard"
-	ScorecardService_PatchScorecard_FullMethodName   = "/webitel.audit.v1.ScorecardService/PatchScorecard"
 	ScorecardService_DeleteScorecard_FullMethodName  = "/webitel.audit.v1.ScorecardService/DeleteScorecard"
 )
 
@@ -36,9 +35,9 @@ type ScorecardServiceClient interface {
 	CreateScorecard(ctx context.Context, in *CreateScorecardRequest, opts ...grpc.CallOption) (*CreateScorecardResponse, error)
 	SearchScorecards(ctx context.Context, in *SearchScorecardsRequest, opts ...grpc.CallOption) (*SearchScorecardsResponse, error)
 	ReadScorecard(ctx context.Context, in *ReadScorecardRequest, opts ...grpc.CallOption) (*ReadScorecardResponse, error)
+	// UpdateScorecard changes the fields listed in update_mask.
 	UpdateScorecard(ctx context.Context, in *UpdateScorecardRequest, opts ...grpc.CallOption) (*UpdateScorecardResponse, error)
-	// PatchScorecard updates only the fields listed in x_json_mask.
-	PatchScorecard(ctx context.Context, in *PatchScorecardRequest, opts ...grpc.CallOption) (*PatchScorecardResponse, error)
+	// DeleteScorecard deletes the scorecard permanently; refused when it has evaluations.
 	DeleteScorecard(ctx context.Context, in *DeleteScorecardRequest, opts ...grpc.CallOption) (*DeleteScorecardResponse, error)
 }
 
@@ -90,16 +89,6 @@ func (c *scorecardServiceClient) UpdateScorecard(ctx context.Context, in *Update
 	return out, nil
 }
 
-func (c *scorecardServiceClient) PatchScorecard(ctx context.Context, in *PatchScorecardRequest, opts ...grpc.CallOption) (*PatchScorecardResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PatchScorecardResponse)
-	err := c.cc.Invoke(ctx, ScorecardService_PatchScorecard_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *scorecardServiceClient) DeleteScorecard(ctx context.Context, in *DeleteScorecardRequest, opts ...grpc.CallOption) (*DeleteScorecardResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteScorecardResponse)
@@ -119,9 +108,9 @@ type ScorecardServiceServer interface {
 	CreateScorecard(context.Context, *CreateScorecardRequest) (*CreateScorecardResponse, error)
 	SearchScorecards(context.Context, *SearchScorecardsRequest) (*SearchScorecardsResponse, error)
 	ReadScorecard(context.Context, *ReadScorecardRequest) (*ReadScorecardResponse, error)
+	// UpdateScorecard changes the fields listed in update_mask.
 	UpdateScorecard(context.Context, *UpdateScorecardRequest) (*UpdateScorecardResponse, error)
-	// PatchScorecard updates only the fields listed in x_json_mask.
-	PatchScorecard(context.Context, *PatchScorecardRequest) (*PatchScorecardResponse, error)
+	// DeleteScorecard deletes the scorecard permanently; refused when it has evaluations.
 	DeleteScorecard(context.Context, *DeleteScorecardRequest) (*DeleteScorecardResponse, error)
 	mustEmbedUnimplementedScorecardServiceServer()
 }
@@ -144,9 +133,6 @@ func (UnimplementedScorecardServiceServer) ReadScorecard(context.Context, *ReadS
 }
 func (UnimplementedScorecardServiceServer) UpdateScorecard(context.Context, *UpdateScorecardRequest) (*UpdateScorecardResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateScorecard not implemented")
-}
-func (UnimplementedScorecardServiceServer) PatchScorecard(context.Context, *PatchScorecardRequest) (*PatchScorecardResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method PatchScorecard not implemented")
 }
 func (UnimplementedScorecardServiceServer) DeleteScorecard(context.Context, *DeleteScorecardRequest) (*DeleteScorecardResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteScorecard not implemented")
@@ -244,24 +230,6 @@ func _ScorecardService_UpdateScorecard_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
-func _ScorecardService_PatchScorecard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PatchScorecardRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(ScorecardServiceServer).PatchScorecard(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: ScorecardService_PatchScorecard_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ScorecardServiceServer).PatchScorecard(ctx, req.(*PatchScorecardRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _ScorecardService_DeleteScorecard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteScorecardRequest)
 	if err := dec(in); err != nil {
@@ -304,14 +272,10 @@ var ScorecardService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ScorecardService_UpdateScorecard_Handler,
 		},
 		{
-			MethodName: "PatchScorecard",
-			Handler:    _ScorecardService_PatchScorecard_Handler,
-		},
-		{
 			MethodName: "DeleteScorecard",
 			Handler:    _ScorecardService_DeleteScorecard_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
-	Metadata: "scorecard.proto",
+	Metadata: "webitel/audit/v1/scorecard.proto",
 }

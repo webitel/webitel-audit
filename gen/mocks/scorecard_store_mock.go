@@ -43,10 +43,10 @@ func (m *MockScorecardStore) EXPECT() *MockScorecardStoreMockRecorder {
 }
 
 // Create mocks base method.
-func (m *MockScorecardStore) Create(ctx context.Context, domainID int64, in *model.Scorecard) (*store.ScorecardView, error) {
+func (m *MockScorecardStore) Create(ctx context.Context, domainID int64, in *model.Scorecard) (*model.ScorecardView, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Create", ctx, domainID, in)
-	ret0, _ := ret[0].(*store.ScorecardView)
+	ret0, _ := ret[0].(*model.ScorecardView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -58,12 +58,11 @@ func (mr *MockScorecardStoreMockRecorder) Create(ctx, domainID, in any) *gomock.
 }
 
 // Delete mocks base method.
-func (m *MockScorecardStore) Delete(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*store.ScorecardView, error) {
+func (m *MockScorecardStore) Delete(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Delete", ctx, domainID, id, rbac)
-	ret0, _ := ret[0].(*store.ScorecardView)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
 // Delete indicates an expected call of Delete.
@@ -73,10 +72,10 @@ func (mr *MockScorecardStoreMockRecorder) Delete(ctx, domainID, id, rbac any) *g
 }
 
 // Patch mocks base method.
-func (m *MockScorecardStore) Patch(ctx context.Context, domainID int64, id int32, rbac *store.RBAC, mutate func(*model.Scorecard, bool) error) (*store.ScorecardView, error) {
+func (m *MockScorecardStore) Patch(ctx context.Context, domainID int64, id int32, rbac *store.RBAC, mutate func(*model.Scorecard, bool) error) (*model.ScorecardView, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, rbac, mutate)
-	ret0, _ := ret[0].(*store.ScorecardView)
+	ret0, _ := ret[0].(*model.ScorecardView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -88,10 +87,10 @@ func (mr *MockScorecardStoreMockRecorder) Patch(ctx, domainID, id, rbac, mutate 
 }
 
 // Read mocks base method.
-func (m *MockScorecardStore) Read(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*store.ScorecardView, error) {
+func (m *MockScorecardStore) Read(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*model.ScorecardView, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Read", ctx, domainID, id, rbac)
-	ret0, _ := ret[0].(*store.ScorecardView)
+	ret0, _ := ret[0].(*model.ScorecardView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -103,10 +102,10 @@ func (mr *MockScorecardStoreMockRecorder) Read(ctx, domainID, id, rbac any) *gom
 }
 
 // Search mocks base method.
-func (m *MockScorecardStore) Search(ctx context.Context, domainID int64, params *store.ScorecardSearch, rbac *store.RBAC) ([]*store.ScorecardView, bool, error) {
+func (m *MockScorecardStore) Search(ctx context.Context, domainID int64, params *model.ScorecardSearch, rbac *store.RBAC) ([]*model.ScorecardView, bool, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Search", ctx, domainID, params, rbac)
-	ret0, _ := ret[0].([]*store.ScorecardView)
+	ret0, _ := ret[0].([]*model.ScorecardView)
 	ret1, _ := ret[1].(bool)
 	ret2, _ := ret[2].(error)
 	return ret0, ret1, ret2
@@ -116,19 +115,4 @@ func (m *MockScorecardStore) Search(ctx context.Context, domainID int64, params 
 func (mr *MockScorecardStoreMockRecorder) Search(ctx, domainID, params, rbac any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Search", reflect.TypeOf((*MockScorecardStore)(nil).Search), ctx, domainID, params, rbac)
-}
-
-// UpsertSnapshot mocks base method.
-func (m *MockScorecardStore) UpsertSnapshot(ctx context.Context, domainID int64, scorecardID int32) (int64, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpsertSnapshot", ctx, domainID, scorecardID)
-	ret0, _ := ret[0].(int64)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// UpsertSnapshot indicates an expected call of UpsertSnapshot.
-func (mr *MockScorecardStoreMockRecorder) UpsertSnapshot(ctx, domainID, scorecardID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertSnapshot", reflect.TypeOf((*MockScorecardStore)(nil).UpsertSnapshot), ctx, domainID, scorecardID)
 }

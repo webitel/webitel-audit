@@ -74,17 +74,6 @@ var WebitelAPI = WebitelServicesInfo{
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards/{id}",
-						Method: "PUT",
-					},
-				},
-			},
-			"PatchScorecard": WebitelMethod{
-				Access: 2,
-				Input:  "PatchScorecardRequest",
-				Output: "PatchScorecardResponse",
-				HttpBindings: []*HttpBinding{
-					{
-						Path:   "/v1/audit/scorecards/{id}",
 						Method: "PATCH",
 					},
 				},
