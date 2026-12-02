@@ -16,7 +16,7 @@ require (
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/urfave/cli/v2 v2.27.7
-	github.com/webitel/webitel-go-kit/appconfig v0.1.0
+	github.com/webitel/webitel-go-kit/appconfig v0.2.0
 	github.com/webitel/webitel-go-kit/cmd/protoc-gen-go-webitel v0.0.0-20240829153325-0ae7f6059b52
 	github.com/webitel/webitel-go-kit/infra/discovery v0.0.0-20261023102238-4cb4c8025f0d
 	github.com/webitel/webitel-go-kit/infra/discovery/fx v0.1.0
@@ -24,8 +24,8 @@ require (
 	github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0
 	github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99
 	github.com/webitel/webitel-go-kit/infra/pgw v0.1.0
-	github.com/webitel/webitel-go-kit/infra/transport v0.1.0
-	github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.0.0-20261116103229-01a3a6b23258
+	github.com/webitel/webitel-go-kit/infra/transport v0.1.1
+	github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/errors v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/interceptors v0.1.1
 	github.com/webitel/webitel-go-kit/pkg/logging v0.1.1
@@ -133,7 +133,7 @@ require (
 	github.com/subosito/gotenv v1.6.0 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
-	github.com/webitel/webitel-go-kit/infra/webitel/auth v0.0.0-20261110082337-1fdf2665e87b
+	github.com/webitel/webitel-go-kit/infra/webitel/auth v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/safemap v0.1.1-0.20260617101709-72b6b829c7ef // indirect
 	github.com/xrash/smetrics v0.0.0-20240521201337-686a1a2994c1 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
