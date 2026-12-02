@@ -158,32 +158,51 @@ func newFixture(t *testing.T) fixture {
 
 func newStore() *ScorecardStore { return NewScorecardStore(testPM) }
 
-// sample is a valid form: one group with a Score criterion, an ungrouped Option criterion.
+// sample is a valid form: one group with a Score criterion, then a loose Choice criterion.
 func sample(f fixture, name string) *model.Scorecard {
 	threshold := int16(2)
 	s := &model.Scorecard{
 		Name: name, Description: "desc", Enabled: true,
-		InteractionTypes: []model.InteractionType{model.InteractionTypeCall},
-		TeamIDs:          []int64{f.teamA},
-		CreatedBy:        f.owner, UpdatedBy: f.owner,
-		Groups: []model.CriteriaGroup{{Name: "Greeting"}},
-		Criteria: []model.Criterion{
-			{
-				Type: model.CriterionTypeScore, Question: "Said hello", Required: true, Min: 0, Max: 5, Weight: 1.5,
-				RequireComment: true, CommentThreshold: &threshold, Description: "how",
-			},
-			{Type: model.CriterionTypeOption, Question: "Tone", Options: []model.Option{
-				{Name: "Good", Score: 2}, {Name: "Bad", Score: -1, RequireComment: true},
-			}},
+		Types:     []model.InteractionType{model.InteractionTypeCall},
+		TeamIDs:   []int64{f.teamA},
+		CreatedBy: f.owner, UpdatedBy: f.owner,
+		Items: []model.Item{
+			{Group: &model.Group{Name: "Greeting", Criteria: []model.Criterion{{
+				Type: model.CriterionTypeScore, Text: "Said hello", Required: true, Min: 0, Max: 5, Weight: 1.5,
+				CommentRequired: true, CommentThreshold: &threshold, Description: "how",
+			}}}},
+			{Criterion: &model.Criterion{Type: model.CriterionTypeChoice, Text: "Tone", Weight: 1, Options: []model.Option{
+				{Name: "Good", Score: 2}, {Name: "Bad", Score: -1, CommentRequired: true},
+			}}},
 		},
 	}
 	s.Normalize()
-	s.Criteria[0].GroupID = s.Groups[0].ID
 
 	return s
 }
 
-func create(t *testing.T, f fixture, name string) *store.ScorecardView {
+// crit is the i-th criterion of s in display order.
+func crit(s interface{ Criteria() []*model.Criterion }, i int) *model.Criterion {
+	return s.Criteria()[i]
+}
+
+// groupOf is the group of the first item of s (sample puts it there).
+func groupOf(s *model.Scorecard) *model.Group { return s.Items[0].Group }
+
+func countRows(t *testing.T, table string, scorecardID int32) int {
+	t.Helper()
+
+	db, err := testPM.Primary()
+	require.NoError(t, err)
+
+	var n int
+	require.NoError(t, db.QueryRow(context.Background(),
+		`SELECT count(*) FROM `+table+` WHERE scorecard_id = $1`, scorecardID).Scan(&n))
+
+	return n
+}
+
+func create(t *testing.T, f fixture, name string) *model.ScorecardView {
 	t.Helper()
 
 	in := sample(f, name)
@@ -196,7 +215,7 @@ func create(t *testing.T, f fixture, name string) *store.ScorecardView {
 }
 
 // update replaces the whole form as UpdateScorecard does: a Patch whose mutate swaps in the payload.
-func update(ctx context.Context, s *ScorecardStore, dc int64, in *model.Scorecard, rbac *store.RBAC) (*store.ScorecardView, error) {
+func update(ctx context.Context, s *ScorecardStore, dc int64, in *model.Scorecard, rbac *store.RBAC) (*model.ScorecardView, error) {
 	return s.Patch(ctx, dc, in.ID, rbac, func(sc *model.Scorecard, _ bool) error {
 		*sc = *in
 
@@ -210,7 +229,7 @@ func asOwner(f fixture) context.Context {
 }
 
 // searchNames returns the names Search finds, in its order.
-func searchNames(t *testing.T, s *ScorecardStore, dc int64, p store.ScorecardSearch) []string {
+func searchNames(t *testing.T, s *ScorecardStore, dc int64, p model.ScorecardSearch) []string {
 	t.Helper()
 
 	items, _, err := s.Search(context.Background(), dc, &p, nil)
@@ -236,14 +255,11 @@ func TestScorecardCreateReadRoundTrip(t *testing.T) {
 
 	assert.Equal(t, "Round trip", got.Name)
 	assert.True(t, got.Editable)
-	assert.Equal(t, &store.Lookup{ID: f.owner, Name: "Owner"}, got.Creator)
-	assert.Equal(t, []store.Lookup{{ID: f.teamA, Name: "Alpha"}}, got.Teams)
+	assert.Equal(t, &model.Lookup{ID: f.owner, Name: "Owner"}, got.Creator)
+	assert.Equal(t, []model.Lookup{{ID: f.teamA, Name: "Alpha"}}, got.Teams)
 	assert.Equal(t, []int64{f.teamA}, got.TeamIDs)
-	assert.Equal(t, in.Groups, got.Groups)
-	require.Len(t, got.Criteria, 2)
-	assert.Equal(t, in.Criteria, got.Criteria)
+	assert.Equal(t, in.Items, got.Items)
 	assert.True(t, in.StructureEqual(&got.Scorecard))
-	assert.Equal(t, in.ContentHash(), got.ContentHash())
 }
 
 func TestScorecardCreateACL(t *testing.T) {
@@ -310,10 +326,10 @@ func TestScorecardDomainIsolation(t *testing.T) {
 	_, err = update(ctx, s, g.dc, upd, nil)
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
-	_, err = s.Delete(ctx, g.dc, out.ID, nil)
+	err = s.Delete(ctx, g.dc, out.ID, nil)
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
-	items, _, err := s.Search(ctx, g.dc, &store.ScorecardSearch{}, nil)
+	items, _, err := s.Search(ctx, g.dc, &model.ScorecardSearch{}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }
@@ -336,14 +352,14 @@ func TestScorecardRBAC(t *testing.T) {
 	_, err = update(ctx, s, f.dc, upd, &store.RBAC{Roles: []int64{f.role}})
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
-	_, err = s.Delete(ctx, f.dc, out.ID, &store.RBAC{Roles: []int64{f.role}})
+	err = s.Delete(ctx, f.dc, out.ID, &store.RBAC{Roles: []int64{f.role}})
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
-	items, _, err := s.Search(ctx, f.dc, &store.ScorecardSearch{}, &store.RBAC{Roles: []int64{f.other}})
+	items, _, err := s.Search(ctx, f.dc, &model.ScorecardSearch{}, &store.RBAC{Roles: []int64{f.other}})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 
-	items, _, err = s.Search(ctx, f.dc, &store.ScorecardSearch{}, &store.RBAC{Roles: []int64{f.owner}})
+	items, _, err = s.Search(ctx, f.dc, &model.ScorecardSearch{}, &store.RBAC{Roles: []int64{f.owner}})
 	require.NoError(t, err)
 	assert.Len(t, items, 1)
 }
@@ -355,16 +371,16 @@ func TestScorecardSearch(t *testing.T) {
 
 	a := sample(f, "Alpha form")
 	a.TeamIDs = []int64{f.teamA}
-	a.InteractionTypes = []model.InteractionType{model.InteractionTypeCall}
+	a.Types = []model.InteractionType{model.InteractionTypeCall}
 	b := sample(f, "Beta form")
 	b.Description = "100% off"
+	crit(b, 0).Text = "100% polite"
 	b.TeamIDs = []int64{f.teamB}
-	b.InteractionTypes = []model.InteractionType{model.InteractionTypeChat, model.InteractionTypeEmail}
+	b.Types = []model.InteractionType{model.InteractionTypeChat, model.InteractionTypeEmail}
 	b.Enabled = false
-	b.Criteria[1].Question = "Farewell"
+	crit(b, 1).Text = "Farewell"
 	c := sample(f, "Common form")
 	c.TeamIDs = nil
-	c.Archive = true
 
 	ids := map[string]int32{}
 
@@ -381,29 +397,35 @@ func TestScorecardSearch(t *testing.T) {
 	_, err = db.Exec(ctx, `UPDATE audit.scorecard SET editable = false WHERE id = $1`, ids["Common form"])
 	require.NoError(t, err)
 
-	yes, no := true, false
+	no := false
 
 	// Default order: newest first.
 	filters := []struct {
 		name   string
-		search store.ScorecardSearch
+		search model.ScorecardSearch
 		want   []string
 	}{
-		{"default order", store.ScorecardSearch{}, []string{"Common form", "Beta form", "Alpha form"}},
-		{"q with literal percent", store.ScorecardSearch{Q: "100%*"}, []string{"Beta form"}},
-		{"ids", store.ScorecardSearch{IDs: []int32{ids["Common form"]}}, []string{"Common form"}},
-		{"team", store.ScorecardSearch{TeamIDs: []int64{f.teamB}}, []string{"Beta form"}},
-		{"disabled", store.ScorecardSearch{Enabled: &no}, []string{"Beta form"}},
-		{"not editable", store.ScorecardSearch{Editable: &no}, []string{"Common form"}},
-		{"archived", store.ScorecardSearch{Archive: &yes}, []string{"Common form"}},
-		{"criterion text", store.ScorecardSearch{Question: "farew*"}, []string{"Beta form"}},
-		{"sort by name", store.ScorecardSearch{Sort: "+name"}, []string{"Alpha form", "Beta form", "Common form"}},
+		{"default order", model.ScorecardSearch{}, []string{"Common form", "Beta form", "Alpha form"}},
+		{"q with literal percent", model.ScorecardSearch{Q: "100%*"}, []string{"Beta form"}},
+		{"ids", model.ScorecardSearch{IDs: []int64{int64(ids["Common form"])}}, []string{"Common form"}},
+		{"id above the int range", model.ScorecardSearch{IDs: []int64{1 << 40}}, []string{}},
+		{"team", model.ScorecardSearch{TeamIDs: []int64{f.teamB}}, []string{"Beta form"}},
+		{"disabled", model.ScorecardSearch{Enabled: &no}, []string{"Beta form"}},
+		{"not editable", model.ScorecardSearch{Editable: &no}, []string{"Common form"}},
+		// q matches the criterion text too: the forms doc has one search, by form name or criterion name.
+		{"q matches criterion text", model.ScorecardSearch{Q: "farew*"}, []string{"Beta form"}},
+		{"q skips the description", model.ScorecardSearch{Q: "desc"}, []string{}},
+		{"sort by name", model.ScorecardSearch{Sort: "+name"}, []string{"Alpha form", "Beta form", "Common form"}},
 		// Confluence "Е2. Scorecards", AC_02.01.04: interaction type filter matches any of the chosen types.
-		{"any interaction type", store.ScorecardSearch{
-			InteractionTypes: []model.InteractionType{model.InteractionTypeCall, model.InteractionTypeEmail}, Archive: &no,
-		}, []string{"Beta form", "Alpha form"}},
-		// Engine team_filter: forms of the user's teams first, then forms without teams; other teams' forms hidden.
-		{"team filter", store.ScorecardSearch{TeamUserID: f.other}, []string{"Beta form", "Common form"}},
+		{"any interaction type", model.ScorecardSearch{
+			Types: []model.InteractionType{model.InteractionTypeCall, model.InteractionTypeEmail},
+		}, []string{"Common form", "Beta form", "Alpha form"}},
+		{"one interaction type", model.ScorecardSearch{
+			Types: []model.InteractionType{model.InteractionTypeChat},
+		}, []string{"Beta form"}},
+		// Engine team_filter: forms of the agent's teams first, then forms without teams; other teams' forms hidden.
+		{"agent filter", model.ScorecardSearch{UserID: f.other}, []string{"Beta form", "Common form"}},
+		{"agent filter of a user without teams", model.ScorecardSearch{UserID: f.owner}, []string{"Common form"}},
 	}
 
 	for _, tc := range filters {
@@ -413,12 +435,12 @@ func TestScorecardSearch(t *testing.T) {
 	}
 
 	t.Run("pagination", func(t *testing.T) {
-		page, next, err := s.Search(ctx, f.dc, &store.ScorecardSearch{Size: 2, Page: 1}, nil)
+		page, next, err := s.Search(ctx, f.dc, &model.ScorecardSearch{Size: 2, Page: 1}, nil)
 		require.NoError(t, err)
 		assert.Len(t, page, 2)
 		assert.True(t, next)
 
-		page, next, err = s.Search(ctx, f.dc, &store.ScorecardSearch{Size: 2, Page: 2}, nil)
+		page, next, err = s.Search(ctx, f.dc, &model.ScorecardSearch{Size: 2, Page: 2}, nil)
 		require.NoError(t, err)
 		assert.Len(t, page, 1)
 		assert.False(t, next)
@@ -426,21 +448,27 @@ func TestScorecardSearch(t *testing.T) {
 
 	t.Run("fields", func(t *testing.T) {
 		// Default fields leave the children out; asking for them loads them.
-		page, _, err := s.Search(ctx, f.dc, &store.ScorecardSearch{IDs: []int32{ids["Alpha form"]}}, nil)
+		page, _, err := s.Search(ctx, f.dc, &model.ScorecardSearch{IDs: []int64{int64(ids["Alpha form"])}}, nil)
 		require.NoError(t, err)
 		require.Len(t, page, 1)
-		assert.Empty(t, page[0].Criteria)
+		assert.Empty(t, page[0].Items)
 		assert.Len(t, page[0].Teams, 1)
 
-		page, _, err = s.Search(ctx, f.dc, &store.ScorecardSearch{IDs: []int32{ids["Alpha form"]}, Fields: []string{"criteria,groups"}}, nil)
+		page, _, err = s.Search(ctx, f.dc, &model.ScorecardSearch{IDs: []int64{int64(ids["Alpha form"])}, Fields: []string{"items"}}, nil)
 		require.NoError(t, err)
 		require.Len(t, page, 1)
-		assert.Len(t, page[0].Criteria, 2)
-		assert.Len(t, page[0].Criteria[1].Options, 2)
-		assert.Len(t, page[0].Groups, 1)
+		require.Len(t, page[0].Items, 2)
+		assert.Len(t, page[0].Criteria(), 2)
+		assert.Len(t, crit(page[0], 1).Options, 2)
+		assert.NotNil(t, page[0].Items[0].Group)
 		assert.Empty(t, page[0].Teams)
 
-		_, _, err = s.Search(ctx, f.dc, &store.ScorecardSearch{Fields: []string{"bogus"}}, nil)
+		for _, old := range []string{"criteria", "groups", "archive", "interaction_type"} {
+			_, _, err = s.Search(ctx, f.dc, &model.ScorecardSearch{Fields: []string{old}}, nil)
+			assert.Equal(t, codes.InvalidArgument, errors.Code(err), old)
+		}
+
+		_, _, err = s.Search(ctx, f.dc, &model.ScorecardSearch{Fields: []string{"bogus"}}, nil)
 		assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 	})
 }
@@ -454,26 +482,26 @@ func TestScorecardSearchWildcard(t *testing.T) {
 	for _, name := range []string{"test", "Testing form", "Latest", "Other", "te%st", "te_st"} {
 		in := sample(f, name)
 		in.Description = ""
-		in.Criteria[0].Question = "Q " + name
+		crit(in, 0).Text = "Q " + name
 		_, err := s.Create(ctx, f.dc, in)
 		require.NoError(t, err)
 	}
 
 	// Sorted here, not by the database collation.
-	names := func(p store.ScorecardSearch) []string {
+	names := func(p model.ScorecardSearch) []string {
 		return slices.Sorted(slices.Values(searchNames(t, s, f.dc, p)))
 	}
 
-	assert.Equal(t, []string{"Testing form", "te%st", "te_st", "test"}, names(store.ScorecardSearch{Q: "te*"}),
+	assert.Equal(t, []string{"Testing form", "te%st", "te_st", "test"}, names(model.ScorecardSearch{Q: "te*"}),
 		"prefix, case-insensitive")
-	assert.Equal(t, []string{"Latest", "Testing form", "te%st", "te_st", "test"}, names(store.ScorecardSearch{Q: "*st*"}),
+	assert.Equal(t, []string{"Latest", "Testing form", "te%st", "te_st", "test"}, names(model.ScorecardSearch{Q: "*st*"}),
 		"contains")
-	assert.Equal(t, []string{"test"}, names(store.ScorecardSearch{Q: "TEST"}), "no wildcard: the whole name")
-	assert.Equal(t, []string{"te%st"}, names(store.ScorecardSearch{Q: "te%st"}), "a typed % is literal")
-	assert.Equal(t, []string{"te_st"}, names(store.ScorecardSearch{Q: "te_*"}), "a typed _ is literal")
-	assert.Len(t, names(store.ScorecardSearch{}), 6, "empty q does not filter")
-	assert.Equal(t, []string{"Latest"}, names(store.ScorecardSearch{Question: "*latest"}), "question takes the same pattern")
-	assert.Empty(t, names(store.ScorecardSearch{Question: "latest"}))
+	assert.Equal(t, []string{"test"}, names(model.ScorecardSearch{Q: "TEST"}), "no wildcard: the whole name")
+	assert.Equal(t, []string{"te%st"}, names(model.ScorecardSearch{Q: "te%st"}), "a typed % is literal")
+	assert.Equal(t, []string{"te_st"}, names(model.ScorecardSearch{Q: "te_*"}), "a typed _ is literal")
+	assert.Len(t, names(model.ScorecardSearch{}), 6, "empty q does not filter")
+	assert.Equal(t, []string{"Latest"}, names(model.ScorecardSearch{Q: "q *latest"}), "the criterion text takes the same pattern")
+	assert.Empty(t, names(model.ScorecardSearch{Q: "atest"}), "no wildcard: neither name nor text is a substring match")
 }
 
 // The frontend list call: duplicated id, no teams or criteria, an empty sort.
@@ -485,7 +513,7 @@ func TestScorecardSearchFrontendFields(t *testing.T) {
 	older := create(t, f, "Older")
 	newer := create(t, f, "Newer")
 
-	items, next, err := s.Search(ctx, f.dc, &store.ScorecardSearch{
+	items, next, err := s.Search(ctx, f.dc, &model.ScorecardSearch{
 		Page: 1, Size: 10, Sort: "",
 		Fields: []string{
 			"id", "editable", "id", "name", "description", "created_at", "created_by", "updated_at", "updated_by", "enabled",
@@ -502,8 +530,7 @@ func TestScorecardSearchFrontendFields(t *testing.T) {
 		assert.Equal(t, f.owner, it.CreatedBy)
 		assert.Empty(t, it.Teams, "teams not asked")
 		assert.Empty(t, it.TeamIDs)
-		assert.Empty(t, it.Groups)
-		assert.Empty(t, it.Criteria)
+		assert.Empty(t, it.Items)
 	}
 }
 
@@ -517,10 +544,10 @@ func TestScorecardUpdateReplacesChildren(t *testing.T) {
 	upd.Name = "Updated"
 	upd.UpdatedBy = f.other
 	upd.TeamIDs = []int64{f.teamB}
-	// Confluence "Е2. Scorecards", US_2.9: deleting a group keeps its criteria in the form without a group.
-	upd.Groups = nil
-	upd.Criteria = []model.Criterion{out.Criteria[0], {Type: model.CriterionTypeYes, Question: "New"}}
-	upd.Criteria[0].GroupID = uuid.Nil
+	// Confluence "Е2. Scorecards", US_2.9: deleting a group keeps its criteria in the form without a group; the
+	// client moves them out of the group it drops.
+	moved := *crit(out, 0)
+	upd.Items = []model.Item{{Criterion: &moved}, {Criterion: &model.Criterion{Type: model.CriterionTypeYes, Text: "New"}}}
 	upd.Normalize()
 	require.NoError(t, upd.Validate())
 
@@ -528,13 +555,100 @@ func TestScorecardUpdateReplacesChildren(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "Updated", got.Name)
-	assert.Equal(t, &store.Lookup{ID: f.other, Name: "other"}, got.Updater)
+	assert.Equal(t, &model.Lookup{ID: f.other, Name: "other"}, got.Updater)
 	assert.Equal(t, []int64{f.teamB}, got.TeamIDs)
-	assert.Empty(t, got.Groups)
-	require.Len(t, got.Criteria, 2)
-	assert.Equal(t, out.Criteria[0].ID, got.Criteria[0].ID)
-	assert.Equal(t, uuid.Nil, got.Criteria[0].GroupID)
-	assert.Equal(t, "New", got.Criteria[1].Question)
+	require.Len(t, got.Items, 2)
+	require.NotNil(t, got.Items[0].Criterion, "out of the group")
+	assert.Equal(t, crit(out, 0).ID, got.Items[0].Criterion.ID)
+	assert.Equal(t, "New", got.Items[1].Criterion.Text)
+	assert.Equal(t, 0, countRows(t, "audit.scorecard_group", out.ID), "the dropped group is deleted")
+}
+
+// A group left out of items is deleted with the criteria still in it.
+func TestScorecardDroppedGroupDeletesItsCriteria(t *testing.T) {
+	f := newFixture(t)
+	out := create(t, f, "Drop group")
+	s := newStore()
+
+	upd := out.Clone()
+	upd.Items = upd.Items[1:]
+
+	got, err := update(context.Background(), s, f.dc, &upd, nil)
+	require.NoError(t, err)
+	require.Len(t, got.Items, 1)
+	assert.Equal(t, "Tone", got.Items[0].Criterion.Text)
+	assert.Equal(t, 0, countRows(t, "audit.scorecard_group", out.ID))
+	assert.Equal(t, 1, countRows(t, "audit.scorecard_criterion", out.ID))
+}
+
+// Groups and loose criteria share one display order; criteria keep their order inside a group.
+func TestScorecardItemsOrderInterleaved(t *testing.T) {
+	f := newFixture(t)
+	s := newStore()
+	ctx := context.Background()
+
+	yes := func(q string) model.Criterion { return model.Criterion{Type: model.CriterionTypeYes, Text: q} }
+	loose := func(q string) model.Item {
+		c := yes(q)
+
+		return model.Item{Criterion: &c}
+	}
+	group := func(name string, qs ...string) model.Item {
+		g := &model.Group{Name: name}
+		for _, q := range qs {
+			g.Criteria = append(g.Criteria, yes(q))
+		}
+
+		return model.Item{Group: g}
+	}
+
+	in := sample(f, "Order")
+	in.Enabled = false
+	in.Items = []model.Item{loose("a"), group("G1", "b", "c"), loose("d"), group("G2"), group("G3", "e"), loose("f")}
+	in.Normalize()
+	require.NoError(t, in.Validate())
+
+	out, err := s.Create(ctx, f.dc, in)
+	require.NoError(t, err)
+
+	shape := func(v *model.ScorecardView) []string {
+		var got []string
+
+		for _, it := range v.Items {
+			if it.Criterion != nil {
+				got = append(got, it.Criterion.Text)
+
+				continue
+			}
+
+			parts := []string{it.Group.Name}
+			for _, c := range it.Group.Criteria {
+				parts = append(parts, c.Text)
+			}
+
+			got = append(got, fmt.Sprint(parts))
+		}
+
+		return got
+	}
+
+	assert.Equal(t, []string{"a", "[G1 b c]", "d", "[G2]", "[G3 e]", "f"}, shape(out))
+
+	// Reorder: a group to the front, a loose criterion moved into another group, two criteria swapped in a group.
+	upd := out.Clone()
+	g1, g3 := upd.Items[1].Group, upd.Items[4].Group
+	g3.Criteria = append(g3.Criteria, *upd.Items[0].Criterion)
+	g1.Criteria[0], g1.Criteria[1] = g1.Criteria[1], g1.Criteria[0]
+	upd.Items = []model.Item{upd.Items[4], upd.Items[5], upd.Items[1], upd.Items[3], upd.Items[2]}
+
+	got, err := update(ctx, s, f.dc, &upd, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"[G3 e a]", "f", "[G1 c b]", "[G2]", "d"}, shape(got))
+	assert.Equal(t, crit(out, 0).ID, got.Items[0].Group.Criteria[1].ID, "moved with its id")
+
+	read, err := s.Read(ctx, f.dc, out.ID, nil)
+	require.NoError(t, err)
+	assert.Equal(t, got.Items, read.Items)
 }
 
 func TestScorecardUpdateRejectsForeignIDs(t *testing.T) {
@@ -545,12 +659,9 @@ func TestScorecardUpdateRejectsForeignIDs(t *testing.T) {
 	ctx := context.Background()
 
 	for name, mutate := range map[string]func(*model.Scorecard){
-		"criterion": func(u *model.Scorecard) { u.Criteria[0].ID = victim.Criteria[0].ID },
-		"group": func(u *model.Scorecard) {
-			u.Groups[0].ID = victim.Groups[0].ID
-			u.Criteria[0].GroupID = victim.Groups[0].ID
-		},
-		"option": func(u *model.Scorecard) { u.Criteria[1].Options[0].ID = victim.Criteria[1].Options[0].ID },
+		"criterion": func(u *model.Scorecard) { crit(u, 0).ID = crit(victim, 0).ID },
+		"group":     func(u *model.Scorecard) { groupOf(u).ID = groupOf(&victim.Scorecard).ID },
+		"option":    func(u *model.Scorecard) { crit(u, 1).Options[0].ID = crit(victim, 1).Options[0].ID },
 	} {
 		t.Run(name, func(t *testing.T) {
 			upd := out.Clone()
@@ -564,7 +675,7 @@ func TestScorecardUpdateRejectsForeignIDs(t *testing.T) {
 
 	got, err := s.Read(ctx, f.dc, victim.ID, nil)
 	require.NoError(t, err)
-	assert.Equal(t, victim.Criteria, got.Criteria, "the victim form is untouched")
+	assert.Equal(t, victim.Items, got.Items, "the victim form is untouched")
 }
 
 // The frozen-structure rule lives in the service: these go through it, on the real store.
@@ -584,78 +695,77 @@ func TestScorecardNotEditable(t *testing.T) {
 	// Confluence "Е2. Scorecards", AC_02.12.02: a form with evaluations keeps its structure...
 	t.Run("structural update is refused", func(t *testing.T) {
 		structural := out.Clone()
-		structural.Criteria[0].Weight = 2
+		crit(&structural, 0).Weight = 2
 
-		_, err := svc.Update(ctx, &structural)
-		assert.Equal(t, codes.PermissionDenied, errors.Code(err))
+		_, err := svc.Update(ctx, &structural, model.MaskAll)
+		assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
 	// Confluence "Е2. Scorecards", AC_02.12.02: Interaction type is a structural field too.
 	t.Run("interaction type is structural", func(t *testing.T) {
 		otherType := out.Clone()
-		otherType.InteractionTypes = []model.InteractionType{model.InteractionTypeChat}
+		otherType.Types = []model.InteractionType{model.InteractionTypeChat}
 
-		_, err := svc.Update(ctx, &otherType)
+		_, err := svc.Update(ctx, &otherType, model.MaskAll)
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
 	// Confluence "Е2. Scorecards", AC_02.12.01: name, description, teams, criterion descriptions and group
-	// names stay editable (state and archive are not content).
-	var got *store.ScorecardView
+	// names stay editable (state is not content).
+	var got *model.ScorecardView
 
 	t.Run("descriptive update is allowed", func(t *testing.T) {
 		descriptive := out.Clone()
 		descriptive.Name = "Frozen renamed"
-		descriptive.Archive = true
 		descriptive.TeamIDs = []int64{f.teamB}
-		descriptive.Groups[0].Name = "Opening"
-		descriptive.Criteria[0].Description = "new hint"
+		groupOf(&descriptive).Name = "Opening"
+		crit(&descriptive, 0).Description = "new hint"
 
 		var err error
 
-		got, err = svc.Update(ctx, &descriptive)
+		got, err = svc.Update(ctx, &descriptive, model.MaskAll)
 		require.NoError(t, err)
 		assert.Equal(t, "Frozen renamed", got.Name)
-		assert.Equal(t, "Opening", got.Groups[0].Name)
-		assert.Equal(t, "new hint", got.Criteria[0].Description)
+		assert.Equal(t, "Opening", groupOf(&got.Scorecard).Name)
+		assert.Equal(t, "new hint", crit(got, 0).Description)
 		assert.False(t, got.Editable)
 	})
 
-	t.Run("structural patch is refused", func(t *testing.T) {
+	t.Run("structural items update is refused", func(t *testing.T) {
 		require.NotNil(t, got)
 
 		heavier := got.Clone()
-		heavier.Criteria[0].Weight = 3
+		crit(&heavier, 0).Weight = 3
 
-		_, err := svc.Patch(ctx, &heavier, []string{service.MaskCriteria})
+		_, err := svc.Update(ctx, &heavier, []string{model.MaskItems})
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
-	t.Run("descriptive patch is allowed", func(t *testing.T) {
+	t.Run("descriptive masked update is allowed", func(t *testing.T) {
 		require.NotNil(t, got)
 
 		renamed := got.Clone()
 		renamed.Description = "patched"
-		renamed.Groups[0].Name = "Start"
+		groupOf(&renamed).Name = "Start"
 
-		patched, err := svc.Patch(ctx, &renamed, []string{service.MaskDescription, service.MaskGroups})
+		patched, err := svc.Update(ctx, &renamed, []string{model.MaskDescription, model.MaskItems})
 		require.NoError(t, err)
 		assert.Equal(t, "patched", patched.Description)
-		assert.Equal(t, "Start", patched.Groups[0].Name)
+		assert.Equal(t, "Start", groupOf(&patched.Scorecard).Name)
 	})
 
 	// Confluence "Е2. Scorecards", AC_02.02.03 / AC_02.14.01: a scorecard with evaluations cannot be deleted.
 	t.Run("delete is refused", func(t *testing.T) {
-		_, err := s.Delete(ctx, f.dc, out.ID, nil)
-		assert.Equal(t, codes.PermissionDenied, errors.Code(err))
+		err := s.Delete(ctx, f.dc, out.ID, nil)
+		assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 }
 
-// A form copied from engine as is: Say "Yes" required and critical without require_comment, critical_violation
-// on Score and Option. A descriptive PATCH/PUT of it, used, is not structural: the stored form is compared
-// normalized (Confluence "Е2. Scorecards", AC_02.15.02: Required is cleared for Say "Yes").
+// A form copied from engine as is (Say "Yes" required and critical, critical_violation on Score and Option).
+// Renaming it, used, is not a structural change (Confluence "Е2. Scorecards", AC_02.15.02: Required is cleared
+// for Say "Yes"). A change through items is not covered: the stray critical stays in the database.
 func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
@@ -666,34 +776,33 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 	require.NoError(t, err)
 
 	var id int32
-	require.NoError(t, db.QueryRow(ctx, `INSERT INTO audit.scorecard (domain_id, name, enabled, editable, interaction_type, created_by)
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO audit.scorecard (domain_id, name, enabled, editable, types, created_by)
 		VALUES ($1, 'Legacy', true, false, ARRAY[$2::smallint], $3) RETURNING id`,
 		f.dc, model.InteractionTypeCall, f.owner).Scan(&id))
 
 	_, err = db.Exec(ctx, fmt.Sprintf(`WITH c AS (
-			INSERT INTO audit.scorecard_criterion (scorecard_id, position, type, question, required, critical_violation,
-				require_comment, min_score, max_score)
+			INSERT INTO audit.scorecard_criterion (scorecard_id, position, type, text, required, critical,
+				comment_required, min_score, max_score)
 			VALUES ($1, 0, %[1]d, 'Score', true, true, false, 0, 5),
 				($1, 1, %[2]d, 'Option', false, true, false, NULL, NULL),
 				($1, 2, %[3]d, 'Yes', true, true, false, NULL, NULL)
 			RETURNING id, type)
 		INSERT INTO audit.scorecard_criterion_option (criterion_id, position, name, score)
 		SELECT id, 0, 'Good', 1 FROM c WHERE type = %[2]d`,
-		model.CriterionTypeScore, model.CriterionTypeOption, model.CriterionTypeYes), id)
+		model.CriterionTypeScore, model.CriterionTypeChoice, model.CriterionTypeYes), id)
 	require.NoError(t, err)
 
-	got, err := svc.Patch(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{service.MaskName})
+	got, err := svc.Update(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{model.MaskName})
 	require.NoError(t, err)
 	assert.Equal(t, "Legacy renamed", got.Name)
-	assert.False(t, got.Criteria[2].Required, "stored normalized")
-	assert.True(t, got.Criteria[2].RequireComment)
-	assert.False(t, got.Criteria[0].CriticalViolation)
+	assert.False(t, crit(got, 2).Required, "stored normalized")
+	assert.True(t, crit(got, 2).CommentRequired)
 
 	// A structural change is still refused.
 	changed := got.Clone()
-	changed.Criteria[0].Max = 4
+	crit(&changed, 0).Max = 4
 
-	_, err = svc.Patch(ctx, &changed, []string{service.MaskCriteria})
+	_, err = svc.Update(ctx, &changed, []string{model.MaskItems})
 	assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 }
 
@@ -703,42 +812,15 @@ func TestScorecardDelete(t *testing.T) {
 	s := newStore()
 	ctx := context.Background()
 
-	got, err := s.Delete(ctx, f.dc, out.ID, nil)
-	require.NoError(t, err)
-	assert.Equal(t, out.Criteria, got.Criteria)
+	require.NoError(t, s.Delete(ctx, f.dc, out.ID, nil))
 
-	_, err = s.Read(ctx, f.dc, out.ID, nil)
+	_, err := s.Read(ctx, f.dc, out.ID, nil)
 	assert.Equal(t, codes.NotFound, errors.Code(err))
+	assert.Equal(t, 0, countRows(t, "audit.scorecard_criterion", out.ID), "children go with the form")
 
-	_, err = s.Delete(ctx, f.dc, out.ID, nil)
+	err = s.Delete(ctx, f.dc, out.ID, nil)
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 	assert.Equal(t, "audit.scorecard.not_found", errors.ID(err))
-}
-
-func TestScorecardUpsertSnapshot(t *testing.T) {
-	f := newFixture(t)
-	out := create(t, f, "Snapshot")
-	s := newStore()
-	ctx := context.Background()
-
-	first, err := s.UpsertSnapshot(ctx, f.dc, out.ID)
-	require.NoError(t, err)
-
-	same, err := s.UpsertSnapshot(ctx, f.dc, out.ID)
-	require.NoError(t, err)
-	assert.Equal(t, first, same)
-
-	upd := out.Clone()
-	upd.Criteria[0].Weight = 3
-	_, err = update(ctx, s, f.dc, &upd, nil)
-	require.NoError(t, err)
-
-	changed, err := s.UpsertSnapshot(ctx, f.dc, out.ID)
-	require.NoError(t, err)
-	assert.NotEqual(t, first, changed)
-
-	_, err = s.UpsertSnapshot(ctx, newFixture(t).dc, out.ID)
-	assert.Equal(t, codes.NotFound, errors.Code(err))
 }
 
 // waitForLockWaiters reports whether n other backends wait on a lock while running a query that
@@ -767,7 +849,7 @@ func TestScorecardConcurrentPatchesBothSurvive(t *testing.T) {
 	ctx := context.Background()
 
 	addCriterion := func(sc *model.Scorecard, _ bool) error {
-		sc.Criteria = append(sc.Criteria, model.Criterion{Type: model.CriterionTypeYes, Question: "Added"})
+		sc.Items = append(sc.Items, model.Item{Criterion: &model.Criterion{Type: model.CriterionTypeYes, Text: "Added"}})
 		sc.Normalize()
 
 		return sc.Validate()
@@ -797,8 +879,8 @@ func TestScorecardConcurrentPatchesBothSurvive(t *testing.T) {
 	got, err := s.Read(ctx, f.dc, out.ID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Concurrent renamed", got.Name)
-	require.Len(t, got.Criteria, 3)
-	assert.Equal(t, "Added", got.Criteria[2].Question)
+	require.Len(t, got.Criteria(), 3)
+	assert.Equal(t, "Added", crit(got, 2).Text)
 }
 
 // Patch needs only the update bit, not read.
@@ -830,13 +912,13 @@ func TestScorecardPatchRBAC(t *testing.T) {
 func TestScorecardGroupNamesCaseSensitive(t *testing.T) {
 	f := newFixture(t)
 	in := sample(f, "Case")
-	in.Groups = append(in.Groups, model.CriteriaGroup{Name: "GREETING"})
+	in.Items = append(in.Items, model.Item{Group: &model.Group{Name: "GREETING"}})
 	in.Normalize()
 	require.NoError(t, in.Validate())
 
 	out, err := newStore().Create(context.Background(), f.dc, in)
 	require.NoError(t, err)
-	assert.Len(t, out.Groups, 2)
+	assert.Len(t, out.Items, 3)
 }
 
 func TestScorecardCreatedByRequired(t *testing.T) {
@@ -851,55 +933,11 @@ func TestScorecardCreatedByRequired(t *testing.T) {
 	assert.Equal(t, "created_by", errors.Value(err, "column"))
 }
 
-// TestScorecardUpsertSnapshotConcurrent: callers racing an uncommitted insert of the same snapshot all get
-// the holder's row. The old DO NOTHING + SELECT passes it too (checked), so it guards the result, not the query.
-func TestScorecardUpsertSnapshotConcurrent(t *testing.T) {
+// Deleting a team in call_center cascades its links away (FK scorecard_team.team_id): the form then reads,
+// filters and saves as a form without that team.
+func TestScorecardDeletedTeamCascades(t *testing.T) {
 	f := newFixture(t)
-	out := create(t, f, "Snapshot race")
-	s := newStore()
-	ctx := context.Background()
-
-	db, err := testPM.Primary()
-	require.NoError(t, err)
-
-	current, err := readOne(ctx, db, f.dc, out.ID, nil)
-	require.NoError(t, err)
-
-	holder, err := db.Begin(ctx)
-	require.NoError(t, err)
-
-	defer func() { _ = holder.Rollback(ctx) }()
-
-	var held int64
-	require.NoError(t, holder.QueryRow(ctx, `INSERT INTO audit.scorecard_snapshot (scorecard_id, domain_id, hash, content)
-		VALUES ($1, $2, $3, $4) RETURNING id`,
-		out.ID, f.dc, current.ContentHash(), string(current.SnapshotContent())).Scan(&held))
-
-	const n = 4
-
-	var wg sync.WaitGroup
-
-	ids := make([]int64, n)
-	errs := make([]error, n)
-
-	for i := range n {
-		wg.Go(func() { ids[i], errs[i] = s.UpsertSnapshot(ctx, f.dc, out.ID) })
-	}
-
-	require.True(t, waitForLockWaiters(t, n, "scorecard_snapshot"))
-	require.NoError(t, holder.Commit(ctx))
-	wg.Wait()
-
-	for i := range n {
-		require.NoError(t, errs[i])
-		assert.Equal(t, held, ids[i], "same content, the held snapshot")
-	}
-}
-
-// A team deleted from call_center must not block saving the form: it is dropped from the form on read.
-func TestScorecardDeletedTeamDoesNotBlockSave(t *testing.T) {
-	f := newFixture(t)
-	out := create(t, f, "Deleted team")
+	out := create(t, f, "Only A")
 	s := newStore()
 	ctx := context.Background()
 
@@ -907,10 +945,15 @@ func TestScorecardDeletedTeamDoesNotBlockSave(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
 	require.NoError(t, err)
+	assert.Equal(t, 0, countRows(t, "audit.scorecard_team", out.ID))
 
 	got, err := s.Read(ctx, f.dc, out.ID, nil)
 	require.NoError(t, err)
 	assert.Empty(t, got.TeamIDs)
+
+	assert.Empty(t, searchNames(t, s, f.dc, model.ScorecardSearch{TeamIDs: []int64{f.teamA}}), "by a deleted team")
+	// f.other is an agent of teamB only: the form has no teams left, so it is visible to every agent.
+	assert.Equal(t, []string{"Only A"}, searchNames(t, s, f.dc, model.ScorecardSearch{UserID: f.other}))
 
 	renamed, err := s.Patch(ctx, f.dc, out.ID, nil, func(sc *model.Scorecard, _ bool) error {
 		sc.Name = "Renamed"
@@ -922,28 +965,6 @@ func TestScorecardDeletedTeamDoesNotBlockSave(t *testing.T) {
 	assert.Empty(t, renamed.TeamIDs)
 }
 
-// A team deleted from call_center is gone for the filters too, as it is on read: the form counts as
-// a form without teams, not as a form of a team nobody can be in.
-func TestScorecardSearchIgnoresDeletedTeams(t *testing.T) {
-	f := newFixture(t)
-	s := newStore()
-	ctx := context.Background()
-
-	onlyA := sample(f, "Only A")
-	onlyA.TeamIDs = []int64{f.teamA}
-	_, err := s.Create(ctx, f.dc, onlyA)
-	require.NoError(t, err)
-
-	db, err := testPM.Primary()
-	require.NoError(t, err)
-	_, err = db.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
-	require.NoError(t, err)
-
-	assert.Empty(t, searchNames(t, s, f.dc, store.ScorecardSearch{TeamIDs: []int64{f.teamA}}), "by a deleted team")
-	// f.other is an agent of teamB only: the form has no live team, so it is visible like a form without teams.
-	assert.Equal(t, []string{"Only A"}, searchNames(t, s, f.dc, store.ScorecardSearch{TeamUserID: f.other}))
-}
-
 // The group name is unique per form, checked at the commit: names may move between the groups of one save.
 func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 	f := newFixture(t)
@@ -951,18 +972,21 @@ func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 	ctx := context.Background()
 
 	in := sample(f, "Names")
-	in.Groups = []model.CriteriaGroup{{Name: "A"}, {Name: "B"}}
-	in.Criteria[0].GroupID = uuid.Nil
+	in.Enabled = false // the required criterion of sample goes with its group
+	in.Items = append(in.Items[1:], model.Item{Group: &model.Group{Name: "A"}}, model.Item{Group: &model.Group{Name: "B"}})
 	in.Normalize()
 	require.NoError(t, in.Validate())
 
 	out, err := s.Create(ctx, f.dc, in)
 	require.NoError(t, err)
 
-	groupNames := func(v *store.ScorecardView) []string {
-		names := make([]string, 0, len(v.Groups))
-		for _, g := range v.Groups {
-			names = append(names, g.Name)
+	groupNames := func(v *model.ScorecardView) []string {
+		var names []string
+
+		for _, it := range v.Items {
+			if it.Group != nil {
+				names = append(names, it.Group.Name)
+			}
 		}
 
 		return names
@@ -970,7 +994,7 @@ func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 
 	t.Run("swap", func(t *testing.T) {
 		upd := out.Clone()
-		upd.Groups[0].Name, upd.Groups[1].Name = "B", "A"
+		upd.Items[1].Group.Name, upd.Items[2].Group.Name = "B", "A"
 
 		got, err := update(ctx, s, f.dc, &upd, nil)
 		require.NoError(t, err)
@@ -980,8 +1004,8 @@ func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 
 	t.Run("rename and add a group with the old name", func(t *testing.T) {
 		upd := out.Clone()
-		upd.Groups[0].Name = "C"
-		upd.Groups = append(upd.Groups, model.CriteriaGroup{ID: uuid.New(), Name: "B"})
+		upd.Items[1].Group.Name = "C"
+		upd.Items = append(upd.Items, model.Item{Group: &model.Group{ID: uuid.New(), Name: "B"}})
 		upd.Normalize()
 		require.NoError(t, upd.Validate())
 
@@ -993,7 +1017,7 @@ func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 
 	t.Run("a duplicate name is still refused at the commit", func(t *testing.T) {
 		upd := out.Clone()
-		upd.Groups[0].Name = upd.Groups[1].Name
+		upd.Items[1].Group.Name = upd.Items[2].Group.Name
 
 		_, err := update(ctx, s, f.dc, &upd, nil)
 		assert.Equal(t, codes.AlreadyExists, errors.Code(err))

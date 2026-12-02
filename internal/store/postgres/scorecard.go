@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	stderrors "errors"
+	"math"
 	"slices"
 	"strings"
 
@@ -31,7 +32,7 @@ type txBeginner interface {
 	BeginTx(ctx context.Context, txOptions pgx.TxOptions) (pgx.Tx, error)
 }
 
-// snapshotRead runs fn in one read-only REPEATABLE READ transaction: Read, Search and the snapshot load a
+// snapshotRead runs fn in one read-only REPEATABLE READ transaction: Read and Search load a
 // scorecard with several queries, and a concurrent save committing between them would give a torn form.
 func snapshotRead[T any](ctx context.Context, db txBeginner, fn func(q querier) (T, error)) (T, error) {
 	var out T
@@ -47,15 +48,14 @@ func snapshotRead[T any](ctx context.Context, db txBeginner, fn func(q querier) 
 	return out, ParseError(err)
 }
 
-// liveTeam opens a subquery over the teams of a form that still exist in call_center (a deleted team's row stays in scorecard_team until the next save); the caller appends `AND ...)` or `)`.
-const liveTeam = `SELECT 1 FROM audit.scorecard_team st
-	JOIN call_center.cc_team ct ON ct.id = st.team_id AND ct.domain_id = st.domain_id
-	WHERE st.scorecard_id = s.id `
+// formTeam opens a subquery over the teams of a form; the caller appends `AND ...)` or `)`.
+const formTeam = `SELECT 1 FROM audit.scorecard_team st WHERE st.scorecard_id = s.id `
 
 var psql = squirrel.StatementBuilder.PlaceholderFormat(squirrel.Dollar)
 
 const (
 	scorecardDuplicateNameConstraint = "scorecard_domain_name_key"
+	scorecardTeamFKConstraint        = "scorecard_team_team_id_fkey"
 	defaultScorecardSort             = "-created_at"
 )
 
@@ -73,26 +73,24 @@ var scorecardSortable = map[string]string{
 	"name":        "s.name",
 	"description": "s.description",
 	"enabled":     "s.enabled",
-	"archive":     "s.archive",
 	"editable":    "s.editable",
 	"created_at":  "s.created_at",
 	"updated_at":  "s.updated_at",
 }
 
-// Field names of ScorecardSearch.Fields; only the last three change what is loaded.
+// Field names of ScorecardSearch.Fields; only these two change what is loaded.
 const (
-	fieldTeams    = "teams"
-	fieldGroups   = "groups"
-	fieldCriteria = "criteria"
+	fieldTeams = "teams"
+	fieldItems = "items"
 )
 
 var (
 	scorecardFields = []string{
-		"id", "name", "description", "enabled", "archive", "editable", "interaction_type",
-		"created_at", "created_by", "updated_at", "updated_by", fieldTeams, fieldGroups, fieldCriteria,
+		"id", "name", "description", "enabled", "editable", "types",
+		"created_at", "created_by", "updated_at", "updated_by", fieldTeams, fieldItems,
 	}
 	scorecardDefaultFields = slices.DeleteFunc(slices.Clone(scorecardFields),
-		func(f string) bool { return f == fieldGroups || f == fieldCriteria })
+		func(f string) bool { return f == fieldItems })
 )
 
 // ScorecardStore implements store.ScorecardStore on the audit schema.
@@ -115,15 +113,15 @@ func (s *ScorecardStore) inTx(ctx context.Context, fn func(tx pgx.Tx) error) err
 	return ParseError(pgx.BeginFunc(ctx, db, fn))
 }
 
-func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.Scorecard) (*store.ScorecardView, error) {
-	var out *store.ScorecardView
+func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.Scorecard) (*model.ScorecardView, error) {
+	var out *model.ScorecardView
 
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		// editable keeps its default (true); the trigger scorecard_set_rbac_acl writes the owner and role ACL.
 		sql, args, err := psql.Insert("audit.scorecard").
-			Columns("domain_id", "name", "description", "enabled", "archive", "interaction_type", "created_by", "updated_by").
-			Values(domainID, in.Name, nullIfEmpty(in.Description), in.Enabled, in.Archive,
-				in.InteractionTypes, nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
+			Columns("domain_id", "name", "description", "enabled", "types", "created_by", "updated_by").
+			Values(domainID, in.Name, nullIfEmpty(in.Description), in.Enabled,
+				in.Types, nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
 			Suffix("RETURNING id").
 			ToSql()
 		if err != nil {
@@ -150,20 +148,20 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 	return out, nil
 }
 
-func (s *ScorecardStore) Read(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*store.ScorecardView, error) {
+func (s *ScorecardStore) Read(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*model.ScorecardView, error) {
 	db, err := s.pm.StandbyPreferred()
 	if err != nil {
 		return nil, ParseError(err)
 	}
 
-	return snapshotRead(ctx, db, func(q querier) (*store.ScorecardView, error) {
+	return snapshotRead(ctx, db, func(q querier) (*model.ScorecardView, error) {
 		return readOne(ctx, q, domainID, id, rbac)
 	})
 }
 
 func (s *ScorecardStore) Search(
-	ctx context.Context, domainID int64, params *store.ScorecardSearch, rbac *store.RBAC,
-) ([]*store.ScorecardView, bool, error) {
+	ctx context.Context, domainID int64, params *model.ScorecardSearch, rbac *store.RBAC,
+) ([]*model.ScorecardView, bool, error) {
 	db, err := s.pm.StandbyPreferred()
 	if err != nil {
 		return nil, false, ParseError(err)
@@ -171,7 +169,7 @@ func (s *ScorecardStore) Search(
 
 	paging := util.NewPaging(params.Size, params.Page)
 
-	items, err := snapshotRead(ctx, db, func(q querier) ([]*store.ScorecardView, error) {
+	items, err := snapshotRead(ctx, db, func(q querier) ([]*model.ScorecardView, error) {
 		return search(ctx, q, domainID, params, rbac, paging)
 	})
 	if err != nil {
@@ -185,8 +183,8 @@ func (s *ScorecardStore) Search(
 
 func (s *ScorecardStore) Patch(
 	ctx context.Context, domainID int64, id int32, rbac *store.RBAC, mutate func(sc *model.Scorecard, editable bool) error,
-) (*store.ScorecardView, error) {
-	var out *store.ScorecardView
+) (*model.ScorecardView, error) {
+	var out *model.ScorecardView
 
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		editable, err := lockScorecard(ctx, tx, domainID, id, rbac, store.AccessUpdate)
@@ -217,13 +215,12 @@ func (s *ScorecardStore) Patch(
 }
 
 // save writes in over the locked scorecard in.ID and reads it back.
-func save(ctx context.Context, tx querier, domainID int64, in *model.Scorecard) (*store.ScorecardView, error) {
+func save(ctx context.Context, tx querier, domainID int64, in *model.Scorecard) (*model.ScorecardView, error) {
 	sql, args, err := psql.Update("audit.scorecard").
 		Set("name", in.Name).
 		Set("description", nullIfEmpty(in.Description)).
 		Set("enabled", in.Enabled).
-		Set("archive", in.Archive).
-		Set("interaction_type", in.InteractionTypes).
+		Set("types", in.Types).
 		Set("updated_at", squirrel.Expr("now()")).
 		Set("updated_by", nullIfZero(in.UpdatedBy)).
 		Where("id = ? AND domain_id = ?", in.ID, domainID).
@@ -243,10 +240,8 @@ func save(ctx context.Context, tx querier, domainID int64, in *model.Scorecard) 
 	return readOne(ctx, tx, domainID, in.ID, nil)
 }
 
-func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) (*store.ScorecardView, error) {
-	var out *store.ScorecardView
-
-	err := s.inTx(ctx, func(tx pgx.Tx) error {
+func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) error {
+	return s.inTx(ctx, func(tx pgx.Tx) error {
 		editable, err := lockScorecard(ctx, tx, domainID, id, rbac, store.AccessDelete)
 		if err != nil {
 			return err
@@ -256,52 +251,10 @@ func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, r
 			return model.ErrNotEditable
 		}
 
-		if out, err = readOne(ctx, tx, domainID, id, nil); err != nil {
-			return err
-		}
-
 		_, err = tx.Exec(ctx, `DELETE FROM audit.scorecard WHERE id = $1 AND domain_id = $2`, id, domainID)
 
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return out, nil
-}
-
-func (s *ScorecardStore) UpsertSnapshot(ctx context.Context, domainID int64, scorecardID int32) (int64, error) {
-	db, err := s.pm.Primary()
-	if err != nil {
-		return 0, ParseError(err)
-	}
-
-	current, err := snapshotRead(ctx, db, func(q querier) (*store.ScorecardView, error) {
-		return readOne(ctx, q, domainID, scorecardID, nil)
-	})
-	if err != nil {
-		return 0, err
-	}
-
-	const sql = `INSERT INTO audit.scorecard_snapshot (scorecard_id, domain_id, hash, content)
-		VALUES (@scorecard_id, @domain_id, @hash, @content)
-		ON CONFLICT (scorecard_id, hash) DO UPDATE SET hash = excluded.hash
-		RETURNING id`
-
-	var id int64
-
-	err = db.QueryRow(ctx, sql, pgx.NamedArgs{
-		"scorecard_id": scorecardID,
-		"domain_id":    domainID,
-		"hash":         current.ContentHash(),
-		"content":      string(current.SnapshotContent()),
-	}).Scan(&id)
-	if err != nil {
-		return 0, ParseError(err)
-	}
-
-	return id, nil
 }
 
 // lockScorecard locks the scorecard row for the rest of the transaction and reports editable.
@@ -337,20 +290,28 @@ func rbacFilter(rbac *store.RBAC, access int) squirrel.Sqlizer {
 		rbac.Roles, access, access)
 }
 
-// parseScorecardError gives the duplicate form name its own id, the rest goes through ParseError.
+// parseScorecardError gives the duplicate form name and the unknown team their own ids, the rest goes through ParseError.
 func parseScorecardError(err error) error {
 	var pgErr *pgconn.PgError
-	if stderrors.As(err, &pgErr) && pgErr.ConstraintName == scorecardDuplicateNameConstraint {
+	if !stderrors.As(err, &pgErr) {
+		return ParseError(err)
+	}
+
+	switch pgErr.ConstraintName {
+	case scorecardDuplicateNameConstraint:
 		return errors.New("scorecard with this name already exists",
 			errors.WithCode(errors.Code(ParseError(err))), errors.WithID("audit.scorecard.name_exists"), errors.WithCause(err))
+	case scorecardTeamFKConstraint:
+		// The team was deleted between the domain check of replaceTeams and the insert.
+		return errors.Wrap(errScorecardTeamUnknown, errors.WithCause(err))
 	}
 
 	return ParseError(err)
 }
 
-func readOne(ctx context.Context, db querier, domainID int64, id int32, rbac *store.RBAC) (*store.ScorecardView, error) {
+func readOne(ctx context.Context, db querier, domainID int64, id int32, rbac *store.RBAC) (*model.ScorecardView, error) {
 	items, err := search(ctx, db, domainID,
-		&store.ScorecardSearch{IDs: []int32{id}, Fields: scorecardFields}, rbac, util.NewPaging(1, 1))
+		&model.ScorecardSearch{IDs: []int64{int64(id)}, Fields: scorecardFields}, rbac, util.NewPaging(1, 1))
 	if err != nil {
 		return nil, err
 	}
@@ -364,8 +325,8 @@ func readOne(ctx context.Context, db querier, domainID int64, id int32, rbac *st
 
 // search fetches paging.Limit() rows (one more than a page) and the children Fields ask for.
 func search(
-	ctx context.Context, db querier, domainID int64, params *store.ScorecardSearch, rbac *store.RBAC, paging util.Paging,
-) ([]*store.ScorecardView, error) {
+	ctx context.Context, db querier, domainID int64, params *model.ScorecardSearch, rbac *store.RBAC, paging util.Paging,
+) ([]*model.ScorecardView, error) {
 	fields, err := util.ParseFields(params.Fields, scorecardFields, scorecardDefaultFields)
 	if err != nil {
 		return nil, err
@@ -397,10 +358,10 @@ func search(
 	return items, nil
 }
 
-func buildSearch(domainID int64, p *store.ScorecardSearch, rbac *store.RBAC, paging util.Paging) (string, []any, error) {
+func buildSearch(domainID int64, p *model.ScorecardSearch, rbac *store.RBAC, paging util.Paging) (string, []any, error) {
 	q := psql.Select(
-		"s.id", "s.domain_id", "s.name", "coalesce(s.description, '')", "s.enabled", "s.archive", "s.editable",
-		"s.interaction_type", "s.created_at", "s.created_by", "coalesce(uc.name, uc.username)",
+		"s.id", "s.domain_id", "s.name", "coalesce(s.description, '')", "s.enabled", "s.editable",
+		"s.types", "s.created_at", "s.created_by", "coalesce(uc.name, uc.username)",
 		"s.updated_at", "coalesce(s.updated_by, 0)", "coalesce(uu.name, uu.username)",
 	).
 		From("audit.scorecard s").
@@ -416,15 +377,17 @@ func buildSearch(domainID int64, p *store.ScorecardSearch, rbac *store.RBAC, pag
 
 	if p.Q != "" {
 		like := likePattern(p.Q)
-		q = q.Where("(s.name ILIKE ? OR s.description ILIKE ?)", like, like)
+		q = q.Where(`(s.name ILIKE ? OR EXISTS (SELECT 1 FROM audit.scorecard_criterion c
+			WHERE c.scorecard_id = s.id AND c.text ILIKE ?))`, like, like)
 	}
 
+	// bigint[]: an API id above the int range just matches nothing.
 	if len(p.IDs) > 0 {
-		q = q.Where("s.id = ANY(?::int[])", p.IDs)
+		q = q.Where("s.id = ANY(?::bigint[])", p.IDs)
 	}
 
 	if len(p.TeamIDs) > 0 {
-		q = q.Where(`EXISTS (`+liveTeam+`AND st.team_id = ANY(?::bigint[]))`, p.TeamIDs)
+		q = q.Where(`EXISTS (`+formTeam+`AND st.team_id = ANY(?::bigint[]))`, p.TeamIDs)
 	}
 
 	if p.Enabled != nil {
@@ -435,29 +398,20 @@ func buildSearch(domainID int64, p *store.ScorecardSearch, rbac *store.RBAC, pag
 		q = q.Where("s.editable = ?", *p.Editable)
 	}
 
-	if p.Archive != nil {
-		q = q.Where("s.archive = ?", *p.Archive)
-	}
-
-	if len(p.InteractionTypes) > 0 {
-		q = q.Where("s.interaction_type && ?::smallint[]", p.InteractionTypes)
-	}
-
-	if p.Question != "" {
-		q = q.Where(`EXISTS (SELECT 1 FROM audit.scorecard_criterion c
-			WHERE c.scorecard_id = s.id AND c.question ILIKE ?)`, likePattern(p.Question))
+	if len(p.Types) > 0 {
+		q = q.Where("s.types && ?::smallint[]", p.Types)
 	}
 
 	// Engine cc_audit_form GetAllPage team_filter: forms without teams or with a team of the user's agent.
-	const userTeam = `EXISTS (` + liveTeam + `AND EXISTS (SELECT 1 FROM call_center.cc_agent ag
+	const userTeam = `EXISTS (` + formTeam + `AND EXISTS (SELECT 1 FROM call_center.cc_agent ag
 		WHERE ag.team_id = st.team_id AND ag.domain_id = st.domain_id AND ag.user_id = ?))`
-	if p.TeamUserID != 0 {
-		q = q.Where(`(NOT EXISTS (`+liveTeam+`) OR `+userTeam+`)`, p.TeamUserID)
+	if p.UserID != 0 {
+		q = q.Where(`(NOT EXISTS (`+formTeam+`) OR `+userTeam+`)`, p.UserID)
 	}
 
 	switch {
-	case p.Sort == "" && p.TeamUserID != 0:
-		q = q.OrderByClause(`CASE WHEN `+userTeam+` THEN 0 ELSE 1 END, s.name`, p.TeamUserID)
+	case p.Sort == "" && p.UserID != 0:
+		q = q.OrderByClause(`CASE WHEN `+userTeam+` THEN 0 ELSE 1 END, s.name`, p.UserID)
 	default:
 		sort := p.Sort
 		if sort == "" {
@@ -480,14 +434,14 @@ func likePattern(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`, `*`, `%`).Replace(s)
 }
 
-func scanScorecard(row pgx.CollectableRow) (*store.ScorecardView, error) {
+func scanScorecard(row pgx.CollectableRow) (*model.ScorecardView, error) {
 	var (
-		out                    store.ScorecardView
+		out                    model.ScorecardView
 		creatorName, updaterNm *string
 	)
 
-	err := row.Scan(&out.ID, &out.DomainID, &out.Name, &out.Description, &out.Enabled, &out.Archive, &out.Editable,
-		&out.InteractionTypes, &out.CreatedAt, &out.CreatedBy, &creatorName, &out.UpdatedAt, &out.UpdatedBy, &updaterNm)
+	err := row.Scan(&out.ID, &out.DomainID, &out.Name, &out.Description, &out.Enabled, &out.Editable,
+		&out.Types, &out.CreatedAt, &out.CreatedBy, &creatorName, &out.UpdatedAt, &out.UpdatedBy, &updaterNm)
 	if err != nil {
 		return nil, err
 	}
@@ -498,12 +452,12 @@ func scanScorecard(row pgx.CollectableRow) (*store.ScorecardView, error) {
 	return &out, nil
 }
 
-func lookup(id int64, name *string) *store.Lookup {
+func lookup(id int64, name *string) *model.Lookup {
 	if id == 0 {
 		return nil
 	}
 
-	out := &store.Lookup{ID: id}
+	out := &model.Lookup{ID: id}
 	if name != nil {
 		out.Name = *name
 	}
@@ -511,9 +465,9 @@ func lookup(id int64, name *string) *store.Lookup {
 	return out
 }
 
-// loadChildren fills teams, groups and criteria of items with one query per level.
-func loadChildren(ctx context.Context, db querier, items []*store.ScorecardView, fields []string) error {
-	byID := make(map[int32]*store.ScorecardView, len(items))
+// loadChildren fills teams and items of items with one query per level.
+func loadChildren(ctx context.Context, db querier, items []*model.ScorecardView, fields []string) error {
+	byID := make(map[int32]*model.ScorecardView, len(items))
 	ids := make([]int32, 0, len(items))
 
 	for _, it := range items {
@@ -524,8 +478,6 @@ func loadChildren(ctx context.Context, db querier, items []*store.ScorecardView,
 	args := pgx.NamedArgs{"ids": ids}
 
 	if slices.Contains(fields, fieldTeams) {
-		// A team deleted from call_center is left out: otherwise its id comes back on the next save and
-		// replaceTeams refuses it as unknown, so the form could not be saved any more.
 		rows, err := db.Query(ctx, `SELECT st.scorecard_id, st.team_id, t.name
 			FROM audit.scorecard_team st
 			JOIN call_center.cc_team t ON t.id = st.team_id AND t.domain_id = st.domain_id
@@ -537,7 +489,7 @@ func loadChildren(ctx context.Context, db querier, items []*store.ScorecardView,
 
 		var (
 			owner int32
-			team  store.Lookup
+			team  model.Lookup
 		)
 
 		_, err = pgx.ForEachRow(rows, []any{&owner, &team.ID, &team.Name}, func() error {
@@ -551,41 +503,52 @@ func loadChildren(ctx context.Context, db querier, items []*store.ScorecardView,
 		}
 	}
 
-	if slices.Contains(fields, fieldGroups) {
-		rows, err := db.Query(ctx, `SELECT scorecard_id, id, name, position
-			FROM audit.scorecard_criteria_group
-			WHERE scorecard_id = ANY(@ids)
-			ORDER BY scorecard_id, position`, args)
-		if err != nil {
-			return err
-		}
-
-		var (
-			owner int32
-			g     model.CriteriaGroup
-		)
-
-		_, err = pgx.ForEachRow(rows, []any{&owner, &g.ID, &g.Name, &g.Position}, func() error {
-			byID[owner].Groups = append(byID[owner].Groups, g)
-
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-	}
-
-	if slices.Contains(fields, fieldCriteria) {
-		return loadCriteria(ctx, db, byID, args)
+	if slices.Contains(fields, fieldItems) {
+		return loadItems(ctx, db, byID, args)
 	}
 
 	return nil
 }
 
-func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.ScorecardView, args pgx.NamedArgs) error {
-	rows, err := db.Query(ctx, `SELECT scorecard_id, id, group_id, position, type, question, coalesce(description, ''),
-			required, critical_violation, allow_na, coalesce(min_score, 0), coalesce(max_score, 0), weight,
-			require_comment, comment_threshold
+// positioned is a top-level item with its stored position, before the sort.
+type positioned struct {
+	position int16
+	item     model.Item
+}
+
+// loadItems builds Items of every form: groups and loose criteria share one top-level position sequence,
+// the position of a grouped criterion is its place in the group.
+func loadItems(ctx context.Context, db querier, byID map[int32]*model.ScorecardView, args pgx.NamedArgs) error {
+	top := make(map[int32][]positioned, len(byID))
+	groups := make(map[uuid.UUID]*model.Group)
+
+	rows, err := db.Query(ctx, `SELECT scorecard_id, id, name, position
+		FROM audit.scorecard_group
+		WHERE scorecard_id = ANY(@ids)`, args)
+	if err != nil {
+		return err
+	}
+
+	var (
+		owner    int32
+		position int16
+		g        model.Group
+	)
+
+	_, err = pgx.ForEachRow(rows, []any{&owner, &g.ID, &g.Name, &position}, func() error {
+		group := &model.Group{ID: g.ID, Name: g.Name}
+		groups[g.ID] = group
+		top[owner] = append(top[owner], positioned{position: position, item: model.Item{Group: group}})
+
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	rows, err = db.Query(ctx, `SELECT scorecard_id, id, group_id, position, type, text, coalesce(description, ''),
+			required, critical, allow_na, coalesce(min_score, 0), coalesce(max_score, 0), weight,
+			comment_required, comment_threshold
 		FROM audit.scorecard_criterion
 		WHERE scorecard_id = ANY(@ids)
 		ORDER BY scorecard_id, position`, args)
@@ -594,22 +557,16 @@ func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.Scoreca
 	}
 
 	var (
-		owner     int32
 		c         model.Criterion
 		groupID   *uuid.UUID
 		threshold *int16
 	)
 
 	_, err = pgx.ForEachRow(rows, []any{
-		&owner, &c.ID, &groupID, &c.Position, &c.Type, &c.Question, &c.Description,
-		&c.Required, &c.CriticalViolation, &c.AllowNA, &c.Min, &c.Max, &c.Weight,
-		&c.RequireComment, &threshold,
+		&owner, &c.ID, &groupID, &position, &c.Type, &c.Text, &c.Description,
+		&c.Required, &c.Critical, &c.AllowNA, &c.Min, &c.Max, &c.Weight,
+		&c.CommentRequired, &threshold,
 	}, func() error {
-		c.GroupID = uuid.Nil
-		if groupID != nil {
-			c.GroupID = *groupID
-		}
-
 		c.CommentThreshold = nil
 
 		if threshold != nil {
@@ -617,7 +574,16 @@ func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.Scoreca
 			c.CommentThreshold = &v
 		}
 
-		byID[owner].Criteria = append(byID[owner].Criteria, c)
+		if groupID != nil {
+			// Rows come in position order, so appending keeps the order within the group.
+			g := groups[*groupID]
+			g.Criteria = append(g.Criteria, c)
+
+			return nil
+		}
+
+		loose := c
+		top[owner] = append(top[owner], positioned{position: position, item: model.Item{Criterion: &loose}})
 
 		return nil
 	})
@@ -625,16 +591,25 @@ func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.Scoreca
 		return err
 	}
 
-	// Criteria by id, for the options below; taken after the appends so the pointers stay valid.
-	at := make(map[uuid.UUID]*model.Criterion)
+	for id, list := range top {
+		slices.SortStableFunc(list, func(a, b positioned) int { return int(a.position) - int(b.position) })
 
-	for _, it := range byID {
-		for i := range it.Criteria {
-			at[it.Criteria[i].ID] = &it.Criteria[i]
+		sc := byID[id]
+		for _, p := range list {
+			sc.Items = append(sc.Items, p.item)
 		}
 	}
 
-	rows, err = db.Query(ctx, `SELECT o.criterion_id, o.id, o.position, o.name, o.score, o.require_comment
+	// Criteria by id, for the options below; taken after the appends so the pointers stay valid.
+	at := make(map[uuid.UUID]*model.Criterion)
+
+	for _, sc := range byID {
+		for _, c := range sc.Criteria() {
+			at[c.ID] = c
+		}
+	}
+
+	rows, err = db.Query(ctx, `SELECT o.criterion_id, o.id, o.name, o.score, o.comment_required
 		FROM audit.scorecard_criterion_option o
 		JOIN audit.scorecard_criterion c ON c.id = o.criterion_id
 		WHERE c.scorecard_id = ANY(@ids)
@@ -648,7 +623,7 @@ func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.Scoreca
 		o           model.Option
 	)
 
-	_, err = pgx.ForEachRow(rows, []any{&criterionID, &o.ID, &o.Position, &o.Name, &o.Score, &o.RequireComment}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&criterionID, &o.ID, &o.Name, &o.Score, &o.CommentRequired}, func() error {
 		at[criterionID].Options = append(at[criterionID].Options, o)
 
 		return nil
@@ -657,25 +632,32 @@ func loadCriteria(ctx context.Context, db querier, byID map[int32]*store.Scoreca
 	return err
 }
 
-// writeChildren makes the teams, groups, criteria and options of scorecard id exactly those of in, rejecting any id that belongs to another scorecard.
+// writeChildren makes the teams, groups, criteria and options of scorecard id exactly those of in, rejecting any id
+// that belongs to another scorecard. Groups and loose criteria take their index in in.Items as position, a grouped
+// criterion its index in the group; a group left out of in is deleted, its criteria with it unless in moves them.
 func writeChildren(ctx context.Context, tx querier, domainID int64, id int32, in *model.Scorecard) error {
 	if err := replaceTeams(ctx, tx, domainID, id, in.TeamIDs); err != nil {
 		return err
 	}
 
-	groupIDs := make([]uuid.UUID, 0, len(in.Groups))
-	for _, g := range in.Groups {
-		groupIDs = append(groupIDs, g.ID)
+	criteria := in.Criteria()
+
+	groupIDs := make([]uuid.UUID, 0, len(in.Items))
+	criterionIDs := make([]uuid.UUID, 0, len(criteria))
+
+	for _, it := range in.Items {
+		if it.Group != nil {
+			groupIDs = append(groupIDs, it.Group.ID)
+		}
 	}
 
-	criterionIDs := make([]uuid.UUID, 0, len(in.Criteria))
-	for _, c := range in.Criteria {
+	for _, c := range criteria {
 		criterionIDs = append(criterionIDs, c.ID)
 	}
 
 	batch := &pgx.Batch{}
 	batch.Queue(`DELETE FROM audit.scorecard_criterion WHERE scorecard_id = $1 AND NOT id = ANY($2::uuid[])`, id, criterionIDs)
-	batch.Queue(`DELETE FROM audit.scorecard_criteria_group WHERE scorecard_id = $1 AND NOT id = ANY($2::uuid[])`, id, groupIDs)
+	batch.Queue(`DELETE FROM audit.scorecard_group WHERE scorecard_id = $1 AND NOT id = ANY($2::uuid[])`, id, groupIDs)
 	batch.Queue(`DELETE FROM audit.scorecard_criterion_option o USING audit.scorecard_criterion c
 		WHERE c.id = o.criterion_id AND c.scorecard_id = $1`, id)
 
@@ -685,57 +667,70 @@ func writeChildren(ctx context.Context, tx querier, domainID int64, id int32, in
 
 	// Rows are upserted one by one; the unique group name is deferred to the commit, so names may move between groups.
 	batch = &pgx.Batch{}
-	for _, g := range in.Groups {
-		batch.Queue(`INSERT INTO audit.scorecard_criteria_group AS g (id, scorecard_id, name, position)
+
+	for i, it := range in.Items {
+		if c := it.Criterion; c != nil {
+			queueCriterion(batch, id, nil, toPosition(i), c)
+
+			continue
+		}
+
+		g := it.Group
+		batch.Queue(`INSERT INTO audit.scorecard_group AS g (id, scorecard_id, name, position)
 			VALUES (@id, @scorecard_id, @name, @position)
 			ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position
 			WHERE g.scorecard_id = excluded.scorecard_id`,
-			pgx.NamedArgs{"id": g.ID, "scorecard_id": id, "name": g.Name, "position": g.Position})
-	}
+			pgx.NamedArgs{"id": g.ID, "scorecard_id": id, "name": g.Name, "position": toPosition(i)})
 
-	for _, c := range in.Criteria {
-		var groupID *uuid.UUID
-		if c.GroupID != uuid.Nil {
-			groupID = &c.GroupID
-		}
-
-		var minScore, maxScore *int16
-		if c.Type == model.CriterionTypeScore {
-			minScore, maxScore = &c.Min, &c.Max
-		}
-
-		batch.Queue(`INSERT INTO audit.scorecard_criterion AS c (id, scorecard_id, group_id, position, type, question,
-				description, required, critical_violation, allow_na, min_score, max_score, weight, require_comment,
-				comment_threshold)
-			VALUES (@id, @scorecard_id, @group_id, @position, @type, @question, @description, @required,
-				@critical_violation, @allow_na, @min_score, @max_score, @weight, @require_comment, @comment_threshold)
-			ON CONFLICT (id) DO UPDATE SET group_id = excluded.group_id, position = excluded.position,
-				type = excluded.type, question = excluded.question, description = excluded.description,
-				required = excluded.required, critical_violation = excluded.critical_violation,
-				allow_na = excluded.allow_na, min_score = excluded.min_score, max_score = excluded.max_score,
-				weight = excluded.weight, require_comment = excluded.require_comment,
-				comment_threshold = excluded.comment_threshold
-			WHERE c.scorecard_id = excluded.scorecard_id`,
-			pgx.NamedArgs{
-				"id": c.ID, "scorecard_id": id, "group_id": groupID, "position": c.Position, "type": c.Type,
-				"question": c.Question, "description": nullIfEmpty(c.Description), "required": c.Required,
-				"critical_violation": c.CriticalViolation, "allow_na": c.AllowNA, "min_score": minScore,
-				"max_score": maxScore, "weight": c.Weight, "require_comment": c.RequireComment,
-				"comment_threshold": c.CommentThreshold,
-			})
-
-		for _, o := range c.Options {
-			batch.Queue(`INSERT INTO audit.scorecard_criterion_option (id, criterion_id, position, name, score, require_comment)
-				VALUES (@id, @criterion_id, @position, @name, @score, @require_comment)
-				ON CONFLICT (id) DO NOTHING`,
-				pgx.NamedArgs{
-					"id": o.ID, "criterion_id": c.ID, "position": o.Position, "name": o.Name,
-					"score": o.Score, "require_comment": o.RequireComment,
-				})
+		for j := range g.Criteria {
+			queueCriterion(batch, id, &g.ID, toPosition(j), &g.Criteria[j])
 		}
 	}
 
 	return execBatch(ctx, tx, batch, true)
+}
+
+// queueCriterion upserts c with its options; groupID is nil for a loose criterion.
+func queueCriterion(batch *pgx.Batch, scorecardID int32, groupID *uuid.UUID, position int16, c *model.Criterion) {
+	var minScore, maxScore *int16
+	if c.Type == model.CriterionTypeScore {
+		minScore, maxScore = &c.Min, &c.Max
+	}
+
+	batch.Queue(`INSERT INTO audit.scorecard_criterion AS c (id, scorecard_id, group_id, position, type, text,
+			description, required, critical, allow_na, min_score, max_score, weight, comment_required,
+			comment_threshold)
+		VALUES (@id, @scorecard_id, @group_id, @position, @type, @text, @description, @required,
+			@critical, @allow_na, @min_score, @max_score, @weight, @comment_required, @comment_threshold)
+		ON CONFLICT (id) DO UPDATE SET group_id = excluded.group_id, position = excluded.position,
+			type = excluded.type, text = excluded.text, description = excluded.description,
+			required = excluded.required, critical = excluded.critical,
+			allow_na = excluded.allow_na, min_score = excluded.min_score, max_score = excluded.max_score,
+			weight = excluded.weight, comment_required = excluded.comment_required,
+			comment_threshold = excluded.comment_threshold
+		WHERE c.scorecard_id = excluded.scorecard_id`,
+		pgx.NamedArgs{
+			"id": c.ID, "scorecard_id": scorecardID, "group_id": groupID, "position": position, "type": c.Type,
+			"text": c.Text, "description": nullIfEmpty(c.Description), "required": c.Required,
+			"critical": c.Critical, "allow_na": c.AllowNA, "min_score": minScore,
+			"max_score": maxScore, "weight": c.Weight, "comment_required": c.CommentRequired,
+			"comment_threshold": c.CommentThreshold,
+		})
+
+	for k, o := range c.Options {
+		batch.Queue(`INSERT INTO audit.scorecard_criterion_option (id, criterion_id, position, name, score, comment_required)
+			VALUES (@id, @criterion_id, @position, @name, @score, @comment_required)
+			ON CONFLICT (id) DO NOTHING`,
+			pgx.NamedArgs{
+				"id": o.ID, "criterion_id": c.ID, "position": toPosition(k), "name": o.Name,
+				"score": o.Score, "comment_required": o.CommentRequired,
+			})
+	}
+}
+
+// toPosition clamps a slice index to the smallint column; Validate keeps forms far below the limit.
+func toPosition(i int) int16 {
+	return int16(min(max(i, 0), math.MaxInt16))
 }
 
 // execBatch runs the batch; with eachRow every statement must touch exactly one row,
@@ -776,7 +771,7 @@ func replaceTeams(ctx context.Context, tx querier, domainID int64, id int32, tea
 		WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`,
 		pgx.NamedArgs{"id": id, "team_ids": teamIDs, "domain_id": domainID})
 	if err != nil {
-		return ParseError(err)
+		return parseScorecardError(err)
 	}
 
 	if tag.RowsAffected() != int64(len(slices.Compact(slices.Sorted(slices.Values(teamIDs))))) {

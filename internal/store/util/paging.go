@@ -5,7 +5,7 @@ import "math"
 const (
 	DefaultPageSize = 10 // applies when the request has no positive size.
 
-	MaxPageSize = 5000 // caps the requested size (matches webitel-kb).
+	MaxPageSize = 1000 // caps the requested size; the API refuses a larger one.
 
 	// maxPage keeps Page*Size within range for the largest possible Size (MaxPageSize), so
 	// Offset's multiplication never overflows, however large a caller-supplied page is.

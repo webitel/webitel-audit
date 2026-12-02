@@ -2,6 +2,7 @@ package model
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,72 +16,111 @@ import (
 
 func ptr[T any](v T) *T { return &v }
 
-// validScorecard is an enabled form that passes Validate after Normalize.
+// validScorecard is an enabled form that passes Validate after Normalize: a group with a Score criterion, then a
+// loose Option and a loose Yes criterion.
 func validScorecard() *Scorecard {
 	return &Scorecard{
-		Name:             "Call quality",
-		Enabled:          true,
-		InteractionTypes: []InteractionType{InteractionTypeCall},
-		TeamIDs:          []int64{1},
-		Groups:           []CriteriaGroup{{Name: "Greeting"}},
-		Criteria: []Criterion{
-			{Type: CriterionTypeScore, Question: "Greeted the customer", Required: true, Min: -2, Max: 5},
-			{Type: CriterionTypeOption, Question: "Tone", Options: []Option{{Name: "Bad", Score: -1}, {Name: "Good", Score: 2.5}}},
-			{Type: CriterionTypeYes, Question: "Rude words", CriticalViolation: true},
+		Name:    "Call quality",
+		Enabled: true,
+		Types:   []InteractionType{InteractionTypeCall},
+		TeamIDs: []int64{1},
+		Items: []Item{
+			{Group: &Group{Name: "Greeting", Criteria: []Criterion{
+				{Type: CriterionTypeScore, Text: "Greeted the customer", Required: true, Min: -2, Max: 5, Weight: 1},
+			}}},
+			{Criterion: &Criterion{Type: CriterionTypeChoice, Text: "Tone", Weight: 1, Options: []Option{{Name: "Bad", Score: -1}, {Name: "Good", Score: 2.5}}}},
+			{Criterion: &Criterion{Type: CriterionTypeYes, Text: "Rude words", Critical: true}},
 		},
 	}
 }
 
+// crit is the i-th criterion of s in display order.
+func crit(s *Scorecard, i int) *Criterion { return s.Criteria()[i] }
+
+func group(s *Scorecard) *Group { return s.Items[0].Group }
+
 func TestScorecardNormalize(t *testing.T) {
 	s := validScorecard()
 	s.Name = "  Call quality  "
-	s.Groups[0].Name = " Greeting "
-	s.Criteria[0].Position = 7
-	s.Criteria[2].Required = true
-	s.Criteria[1].Min, s.Criteria[1].Max = 1, 3
-	s.Criteria[0].Options = []Option{{Name: "stray"}}
+	group(s).Name = " Greeting "
+	crit(s, 2).Required = true
 	s.Normalize()
 
 	assert.Equal(t, "Call quality", s.Name)
-	assert.Equal(t, "Greeting", s.Groups[0].Name)
-	assert.NotEqual(t, uuid.Nil, s.Groups[0].ID)
+	assert.Equal(t, "Greeting", group(s).Name)
+	assert.NotEqual(t, uuid.Nil, group(s).ID)
 
-	for i, c := range s.Criteria {
-		assert.Equal(t, int16(i), c.Position, "position follows slice order, the client value is ignored")
+	for _, c := range s.Criteria() {
 		assert.NotEqual(t, uuid.Nil, c.ID)
-		assert.Equal(t, 1.0, c.Weight, "weight 0 defaults to 1")
 	}
 
-	assert.Equal(t, int16(1), s.Criteria[1].Options[1].Position)
-	assert.NotEqual(t, uuid.Nil, s.Criteria[1].Options[0].ID)
-	assert.Nil(t, s.Criteria[0].Options, "options of a non-Option criterion are dropped")
-	assert.Zero(t, s.Criteria[1].Max, "scale of a non-Score criterion is dropped")
-	assert.False(t, s.Criteria[2].Required)
-	assert.True(t, s.Criteria[2].RequireComment)
+	assert.NotEqual(t, uuid.Nil, crit(s, 1).Options[0].ID)
+	assert.False(t, crit(s, 2).Required)
+	assert.True(t, crit(s, 2).CommentRequired)
+	assert.InDelta(t, 1.0, crit(s, 2).Weight, 0, `Say "Yes" weight is 1`)
 }
 
-func TestScorecardNormalizeDropsOtherTypeFlags(t *testing.T) {
+func TestScorecardNormalizeKeepsZeroWeight(t *testing.T) {
 	s := validScorecard()
-	s.Criteria[1].Weight = 3
-	s.Criteria[1].RequireComment, s.Criteria[1].CommentThreshold = true, ptr[int16](1)
-	s.Criteria[2].Weight = 5
+	crit(s, 0).Weight = 0
 	s.Normalize()
 
-	assert.InDelta(t, 3.0, s.Criteria[1].Weight, 0, "Option keeps its weight")
-	assert.InDelta(t, 1.0, s.Criteria[2].Weight, 0, `Say "Yes" weight is reset to 1`)
-	assert.False(t, s.Criteria[1].RequireComment)
-	assert.Nil(t, s.Criteria[1].CommentThreshold)
+	// Weight 0 is no longer read as 1 (protos review of the scorecard API: weight is required 1..10).
+	assert.Zero(t, crit(s, 0).Weight)
+	require.Error(t, s.Validate())
 }
 
-func TestScorecardNormalizeKeepsCriticalViolationOnYesOnly(t *testing.T) {
+func TestScorecardCriteriaInDisplayOrder(t *testing.T) {
+	s := &Scorecard{Items: []Item{
+		{Criterion: &Criterion{Text: "a"}},
+		{Group: &Group{Criteria: []Criterion{{Text: "b"}, {Text: "c"}}}},
+		{Criterion: &Criterion{Text: "d"}},
+		{Group: &Group{}},
+	}}
+
+	got := make([]string, 0, len(s.Criteria()))
+	for _, c := range s.Criteria() {
+		got = append(got, c.Text)
+	}
+
+	assert.Equal(t, []string{"a", "b", "c", "d"}, got)
+}
+
+func TestScorecardCloneIsDeep(t *testing.T) {
 	s := validScorecard()
-	s.Criteria[0].CriticalViolation = true
-	s.Criteria[1].CriticalViolation = true
+	crit(s, 0).CommentRequired, crit(s, 0).CommentThreshold = true, ptr[int16](1)
+	c := s.Clone()
+
+	group(&c).Name = "x"
+	crit(&c, 0).Text = "x"
+	*crit(&c, 0).CommentThreshold = 3
+	crit(&c, 1).Options[0].Name = "x"
+	crit(&c, 2).Text = "x"
+
+	assert.Equal(t, "Greeting", group(s).Name)
+	assert.Equal(t, "Greeted the customer", crit(s, 0).Text)
+	assert.Equal(t, int16(1), *crit(s, 0).CommentThreshold)
+	assert.Equal(t, "Bad", crit(s, 1).Options[0].Name)
+	assert.Equal(t, "Rude words", crit(s, 2).Text)
+}
+
+func TestScorecardNormalizeYesWeight(t *testing.T) {
+	s := validScorecard()
+	crit(s, 1).Weight = 3
+	crit(s, 2).Weight = 5
 	s.Normalize()
 
-	assert.False(t, s.Criteria[0].CriticalViolation, "Score has no critical violation")
-	assert.False(t, s.Criteria[1].CriticalViolation, "Option has no critical violation")
-	assert.True(t, s.Criteria[2].CriticalViolation, `Say "Yes" keeps it`)
+	assert.InDelta(t, 3.0, crit(s, 1).Weight, 0, "Option keeps its weight")
+	assert.InDelta(t, 1.0, crit(s, 2).Weight, 0, `Say "Yes" weight is reset to 1`)
+}
+
+func TestScorecardNormalizeCriticalYesNeedsComment(t *testing.T) {
+	s := validScorecard()
+	crit(s, 2).Critical = true
+	crit(s, 2).CommentRequired = false
+	s.Normalize()
+
+	assert.True(t, crit(s, 2).CommentRequired, "a critical violation always requires a comment")
 }
 
 func TestScorecardValidate(t *testing.T) {
@@ -95,87 +135,91 @@ func TestScorecardValidate(t *testing.T) {
 		{"name counted in characters", func(s *Scorecard) { s.Name = strings.Repeat("ї", 256) }, ""},
 		{"name too long", func(s *Scorecard) { s.Name = strings.Repeat("a", 257) }, "audit.scorecard.name"},
 		{"description too long", func(s *Scorecard) { s.Description = strings.Repeat("a", 517) }, "audit.scorecard.description"},
-		{"no interaction type", func(s *Scorecard) { s.InteractionTypes = nil }, "audit.scorecard.interaction_type"},
-		{"unknown interaction type", func(s *Scorecard) { s.InteractionTypes = []InteractionType{4} }, "audit.scorecard.interaction_type"},
+		{"no interaction type", func(s *Scorecard) { s.Types = nil }, "audit.scorecard.types"},
+		{"unknown interaction type", func(s *Scorecard) { s.Types = []InteractionType{4} }, "audit.scorecard.types"},
 		{"duplicate interaction type", func(s *Scorecard) {
-			s.InteractionTypes = []InteractionType{InteractionTypeChat, InteractionTypeChat}
-		}, "audit.scorecard.interaction_type"},
-		{"unknown criterion type", func(s *Scorecard) { s.Criteria[0].Type = 4 }, "audit.scorecard.criterion.type"},
-		{"empty question", func(s *Scorecard) { s.Criteria[0].Question = "  " }, "audit.scorecard.criterion.question"},
-		{"score min below -15", func(s *Scorecard) { s.Criteria[0].Min = -16 }, "audit.scorecard.criterion.score_range"},
-		{"score max above 15", func(s *Scorecard) { s.Criteria[0].Max = 16 }, "audit.scorecard.criterion.score_range"},
-		{"score min above max", func(s *Scorecard) { s.Criteria[0].Min = 6 }, "audit.scorecard.criterion.score_range"},
-		{"score min equals max", func(s *Scorecard) { s.Criteria[0].Min = 5 }, ""},
-		{"score max negative", func(s *Scorecard) { s.Criteria[0].Min, s.Criteria[0].Max = -5, -1 }, "audit.scorecard.criterion.score_range"},
-		{"option without options", func(s *Scorecard) { s.Criteria[1].Options = nil }, "audit.scorecard.criterion.options"},
-		{"option score out of range", func(s *Scorecard) { s.Criteria[1].Options[0].Score = -15.5 }, "audit.scorecard.criterion.option_score"},
-		{"option scores all negative", func(s *Scorecard) { s.Criteria[1].Options[1].Score = -0.5 }, "audit.scorecard.criterion.option_score"},
-		{"weight NaN", func(s *Scorecard) { s.Criteria[0].Weight = math.NaN() }, "audit.scorecard.criterion.weight"},
-		{"weight +Inf", func(s *Scorecard) { s.Criteria[0].Weight = math.Inf(1) }, "audit.scorecard.criterion.weight"},
-		{"weight -Inf", func(s *Scorecard) { s.Criteria[0].Weight = math.Inf(-1) }, "audit.scorecard.criterion.weight"},
-		{"weight below 1", func(s *Scorecard) { s.Criteria[0].Weight = 0.5 }, "audit.scorecard.criterion.weight"},
-		{"weight above 10", func(s *Scorecard) { s.Criteria[0].Weight = 10.01 }, "audit.scorecard.criterion.weight"},
-		{"weight three decimals", func(s *Scorecard) { s.Criteria[0].Weight = 1.125 }, "audit.scorecard.criterion.weight"},
-		{"weight two decimals", func(s *Scorecard) { s.Criteria[0].Weight = 9.99 }, ""},
-		{"comment threshold missing", func(s *Scorecard) { s.Criteria[0].RequireComment = true }, "audit.scorecard.criterion.comment_threshold"},
+			s.Types = []InteractionType{InteractionTypeChat, InteractionTypeChat}
+		}, "audit.scorecard.types"},
+		{"unknown criterion type", func(s *Scorecard) { crit(s, 0).Type = 4 }, "audit.scorecard.criterion.type"},
+		{"empty text", func(s *Scorecard) { crit(s, 0).Text = "  " }, "audit.scorecard.criterion.text"},
+		{"score min below -15", func(s *Scorecard) { crit(s, 0).Min = -16 }, "audit.scorecard.criterion.score_range"},
+		{"score max above 15", func(s *Scorecard) { crit(s, 0).Max = 16 }, "audit.scorecard.criterion.score_range"},
+		{"score min above max", func(s *Scorecard) { crit(s, 0).Min = 6 }, "audit.scorecard.criterion.score_range"},
+		{"score min equals max", func(s *Scorecard) { crit(s, 0).Min = 5 }, ""},
+		{"score max negative", func(s *Scorecard) { crit(s, 0).Min, crit(s, 0).Max = -5, -1 }, "audit.scorecard.criterion.score_range"},
+		{"option without options", func(s *Scorecard) { crit(s, 1).Options = nil }, "audit.scorecard.criterion.options"},
+		{"option score out of range", func(s *Scorecard) { crit(s, 1).Options[0].Score = -15.5 }, "audit.scorecard.criterion.option_score"},
+		{"option scores all negative", func(s *Scorecard) { crit(s, 1).Options[1].Score = -0.5 }, "audit.scorecard.criterion.option_score"},
+		{"weight NaN", func(s *Scorecard) { crit(s, 0).Weight = math.NaN() }, "audit.scorecard.criterion.weight"},
+		{"weight +Inf", func(s *Scorecard) { crit(s, 0).Weight = math.Inf(1) }, "audit.scorecard.criterion.weight"},
+		{"weight -Inf", func(s *Scorecard) { crit(s, 0).Weight = math.Inf(-1) }, "audit.scorecard.criterion.weight"},
+		{"weight below 1", func(s *Scorecard) { crit(s, 0).Weight = 0.5 }, "audit.scorecard.criterion.weight"},
+		{"weight above 10", func(s *Scorecard) { crit(s, 0).Weight = 10.01 }, "audit.scorecard.criterion.weight"},
+		{"weight three decimals", func(s *Scorecard) { crit(s, 0).Weight = 1.125 }, "audit.scorecard.criterion.weight"},
+		{"weight two decimals", func(s *Scorecard) { crit(s, 0).Weight = 9.99 }, ""},
+		{"comment threshold missing", func(s *Scorecard) { crit(s, 0).CommentRequired = true }, "audit.scorecard.criterion.comment_threshold"},
 		{"comment threshold outside scale", func(s *Scorecard) {
-			s.Criteria[0].RequireComment, s.Criteria[0].CommentThreshold = true, ptr[int16](6)
+			crit(s, 0).CommentRequired, crit(s, 0).CommentThreshold = true, ptr[int16](6)
 		}, "audit.scorecard.criterion.comment_threshold"},
 		{"comment threshold inside scale", func(s *Scorecard) {
-			s.Criteria[0].RequireComment, s.Criteria[0].CommentThreshold = true, ptr[int16](-2)
+			crit(s, 0).CommentRequired, crit(s, 0).CommentThreshold = true, ptr[int16](-2)
 		}, ""},
-		{"empty group name", func(s *Scorecard) { s.Groups[0].Name = "   " }, "audit.scorecard.group.name"},
+		{"empty group name", func(s *Scorecard) { group(s).Name = "   " }, "audit.scorecard.group.name"},
 		{"duplicate group name", func(s *Scorecard) {
-			s.Groups = append(s.Groups, CriteriaGroup{Name: "Greeting "})
+			s.Items = append(s.Items, Item{Group: &Group{Name: "Greeting "}})
 		}, "audit.scorecard.group.name_duplicate"},
 		{"group names differ in case", func(s *Scorecard) {
-			s.Groups = append(s.Groups, CriteriaGroup{Name: "GREETING"})
+			s.Items = append(s.Items, Item{Group: &Group{Name: "GREETING"}})
 		}, ""},
+		{"empty group", func(s *Scorecard) { s.Items = append(s.Items, Item{Group: &Group{Name: "Empty"}}) }, ""},
+		{"empty item", func(s *Scorecard) { s.Items = append(s.Items, Item{}) }, "audit.scorecard.item"},
+		{"item with both", func(s *Scorecard) { s.Items[1].Group = &Group{Name: "Both"} }, "audit.scorecard.item"},
+		{"weight 0", func(s *Scorecard) { crit(s, 0).Weight = 0 }, "audit.scorecard.criterion.weight"},
+		{"weight 1", func(s *Scorecard) { crit(s, 0).Weight = 1 }, ""},
+		{"weight 10", func(s *Scorecard) { crit(s, 0).Weight = 10 }, ""},
 		// Limits of the model, no spec rule: see MaxCriteria and the other constants.
 		{"too many criteria", func(s *Scorecard) {
+			// Grouped criteria count too.
 			for range MaxCriteria {
-				s.Criteria = append(s.Criteria, Criterion{Type: CriterionTypeYes, Question: "q"})
+				group(s).Criteria = append(group(s).Criteria, Criterion{Type: CriterionTypeYes, Text: "q"})
 			}
 		}, "audit.scorecard.too_many"},
 		{"too many groups", func(s *Scorecard) {
 			for i := range MaxGroups {
-				s.Groups = append(s.Groups, CriteriaGroup{Name: strings.Repeat("g", i+2)})
+				s.Items = append(s.Items, Item{Group: &Group{Name: strings.Repeat("g", i+2)}})
 			}
 		}, "audit.scorecard.too_many"},
 		{"too many options", func(s *Scorecard) {
 			for range MaxOptions {
-				s.Criteria[1].Options = append(s.Criteria[1].Options, Option{Name: "o", Score: 1})
+				crit(s, 1).Options = append(crit(s, 1).Options, Option{Name: "o", Score: 1})
 			}
 		}, "audit.scorecard.criterion.options"},
-		{"question too long", func(s *Scorecard) { s.Criteria[0].Question = strings.Repeat("q", MaxQuestionLen+1) }, "audit.scorecard.criterion.question"},
-		{"question at the limit", func(s *Scorecard) { s.Criteria[0].Question = strings.Repeat("ї", MaxQuestionLen) }, ""},
+		{"text too long", func(s *Scorecard) { crit(s, 0).Text = strings.Repeat("q", MaxTextLen+1) }, "audit.scorecard.criterion.text"},
+		{"text at the limit", func(s *Scorecard) { crit(s, 0).Text = strings.Repeat("ї", MaxTextLen) }, ""},
 		{"criterion description too long", func(s *Scorecard) {
-			s.Criteria[0].Description = strings.Repeat("d", MaxCriterionDescrLen+1)
+			crit(s, 0).Description = strings.Repeat("d", MaxCriterionDescrLen+1)
 		}, "audit.scorecard.criterion.description"},
-		{"empty option name", func(s *Scorecard) { s.Criteria[1].Options[0].Name = " " }, "audit.scorecard.criterion.option_name"},
+		{"empty option name", func(s *Scorecard) { crit(s, 1).Options[0].Name = " " }, "audit.scorecard.criterion.option_name"},
 		{"option name too long", func(s *Scorecard) {
-			s.Criteria[1].Options[0].Name = strings.Repeat("o", MaxOptionNameLen+1)
+			crit(s, 1).Options[0].Name = strings.Repeat("o", MaxOptionNameLen+1)
 		}, "audit.scorecard.criterion.option_name"},
-		{"option name at the limit", func(s *Scorecard) { s.Criteria[1].Options[0].Name = strings.Repeat("ї", MaxOptionNameLen) }, ""},
-		{"option score NaN", func(s *Scorecard) { s.Criteria[1].Options[0].Score = float32(math.NaN()) }, "audit.scorecard.criterion.option_score"},
-		{"option score Inf", func(s *Scorecard) { s.Criteria[1].Options[0].Score = float32(math.Inf(1)) }, "audit.scorecard.criterion.option_score"},
-		{"criterion in unknown group", func(s *Scorecard) { s.Criteria[0].GroupID = uuid.New() }, "audit.scorecard.criterion.group"},
-		// A group_id equal to the id of an EARLIER criterion is not a group either (a check against the ids
-		// seen so far, instead of the group ids, would let it pass).
-		{"criterion in a criterion id", func(s *Scorecard) { s.Criteria[0].ID = uuid.New(); s.Criteria[1].GroupID = s.Criteria[0].ID }, "audit.scorecard.criterion.group"},
-		{"duplicate id", func(s *Scorecard) { s.Criteria[1].ID = s.Criteria[0].ID }, "audit.scorecard.duplicate_id"},
-		{"enabled without required scored criterion", func(s *Scorecard) { s.Criteria[0].Required = false }, "audit.scorecard.no_required_criterion"},
-		{"enabled with required zero-max criterion", func(s *Scorecard) { s.Criteria[0].Min, s.Criteria[0].Max = -3, 0 }, "audit.scorecard.no_required_criterion"},
-		{"enabled with required option criterion", func(s *Scorecard) {
-			s.Criteria[0].Required, s.Criteria[1].Required = false, true
+		{"option name at the limit", func(s *Scorecard) { crit(s, 1).Options[0].Name = strings.Repeat("ї", MaxOptionNameLen) }, ""},
+		{"option score NaN", func(s *Scorecard) { crit(s, 1).Options[0].Score = float32(math.NaN()) }, "audit.scorecard.criterion.option_score"},
+		{"option score Inf", func(s *Scorecard) { crit(s, 1).Options[0].Score = float32(math.Inf(1)) }, "audit.scorecard.criterion.option_score"},
+		{"duplicate id", func(s *Scorecard) { crit(s, 1).ID = crit(s, 0).ID }, "audit.scorecard.duplicate_id"},
+		{"criterion id equal to a group id", func(s *Scorecard) { group(s).ID = crit(s, 0).ID }, "audit.scorecard.duplicate_id"},
+		{"enabled without required scored criterion", func(s *Scorecard) { crit(s, 0).Required = false }, "audit.scorecard.no_required_criterion"},
+		{"enabled with required zero-max criterion", func(s *Scorecard) { crit(s, 0).Min, crit(s, 0).Max = -3, 0 }, "audit.scorecard.no_required_criterion"},
+		{"enabled with required choice criterion", func(s *Scorecard) {
+			crit(s, 0).Required, crit(s, 1).Required = false, true
 		}, ""},
-		{"disabled empty form", func(s *Scorecard) { s.Enabled, s.Groups, s.Criteria = false, nil, nil }, ""},
+		{"disabled empty form", func(s *Scorecard) { s.Enabled, s.Items = false, nil }, ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := validScorecard()
-			s.Criteria[0].ID = uuid.New() // fixed before Normalize so "duplicate id" can copy it
+			crit(s, 0).ID = uuid.New() // fixed before Normalize so "duplicate id" can copy it
 			tt.modify(s)
 			s.Normalize()
 
@@ -198,7 +242,7 @@ func TestScorecardValidate(t *testing.T) {
 }
 
 func TestCriterionMaxScore(t *testing.T) {
-	option := Criterion{Type: CriterionTypeOption, Weight: 2, Options: []Option{{Score: -3}, {Score: 4}, {Score: 1}}}
+	option := Criterion{Type: CriterionTypeChoice, Weight: 2, Options: []Option{{Score: -3}, {Score: 4}, {Score: 1}}}
 	assert.InDelta(t, 8.0, option.MaxScore(), 1e-9)
 
 	score := Criterion{Type: CriterionTypeScore, Weight: 1.5, Min: -1, Max: 10}
@@ -208,64 +252,37 @@ func TestCriterionMaxScore(t *testing.T) {
 	assert.Zero(t, yes.MaxScore())
 }
 
-func TestScorecardContentHash(t *testing.T) {
-	base := validScorecard()
-	base.Normalize()
-	hash := base.ContentHash()
-
-	clone := func() *Scorecard {
-		c := *base
-		c.Criteria = append([]Criterion(nil), base.Criteria...)
-
-		return &c
-	}
-
-	same := clone()
-	assert.Equal(t, hash, same.ContentHash(), "same content, same hash")
-	assert.JSONEq(t, string(base.SnapshotContent()), string(same.SnapshotContent()))
-
-	reordered := clone()
-	reordered.Criteria[0], reordered.Criteria[1] = reordered.Criteria[1], reordered.Criteria[0]
-	reordered.Normalize()
-	assert.NotEqual(t, hash, reordered.ContentHash(), "criteria order is content")
-
-	descriptive := clone()
-	descriptive.Name, descriptive.Description = "Other name", "other"
-	descriptive.TeamIDs = []int64{2, 3}
-	descriptive.Enabled, descriptive.Archive, descriptive.Editable = false, true, true
-	assert.Equal(t, hash, descriptive.ContentHash(), "name, description, teams and flags are not content")
-
-	weighted := clone()
-	weighted.Criteria[0].Weight = 2
-	assert.NotEqual(t, hash, weighted.ContentHash())
-}
-
 func TestScorecardStructureEqual(t *testing.T) {
 	base := validScorecard()
-	base.InteractionTypes = []InteractionType{InteractionTypeCall, InteractionTypeChat}
+	base.Types = []InteractionType{InteractionTypeCall, InteractionTypeChat}
 	base.Normalize()
 
 	clone := func() *Scorecard {
-		next := *base
-		next.Groups = append([]CriteriaGroup(nil), base.Groups...)
-		next.Criteria = append([]Criterion(nil), base.Criteria...)
+		next := base.Clone()
 
 		return &next
 	}
 
 	next := clone()
-	next.Name, next.Description, next.TeamIDs, next.Archive = "Renamed", "new", nil, true
-	next.Criteria[0].Description = "clarified"
-	next.Groups[0].Name = "Opening"
-	next.InteractionTypes = []InteractionType{InteractionTypeChat, InteractionTypeCall}
+	next.Name, next.Description, next.TeamIDs = "Renamed", "new", nil
+	crit(next, 0).Description = "clarified"
+	group(next).Name = "Opening"
+	next.Types = []InteractionType{InteractionTypeChat, InteractionTypeCall}
 	assert.True(t, base.StructureEqual(next), "descriptive edits and another type order keep the structure")
-	assert.NotEqual(t, base.ContentHash(), next.ContentHash(), "criterion description and group name are still snapshot content")
 
 	for name, change := range map[string]func(*Scorecard){
-		"scale":            func(s *Scorecard) { s.Criteria[0].Max = 4 },
-		"interaction type": func(s *Scorecard) { s.InteractionTypes = []InteractionType{InteractionTypeCall} },
-		"group membership": func(s *Scorecard) { s.Criteria[1].GroupID = s.Groups[0].ID },
-		"group added":      func(s *Scorecard) { s.Groups = append(s.Groups, CriteriaGroup{ID: uuid.New(), Name: "x", Position: 1}) },
+		"scale":            func(s *Scorecard) { crit(s, 0).Max = 4 },
+		"interaction type": func(s *Scorecard) { s.Types = []InteractionType{InteractionTypeCall} },
+		"group membership": func(s *Scorecard) {
+			group(s).Criteria = append(group(s).Criteria, *s.Items[1].Criterion)
+			s.Items = slices.Delete(s.Items, 1, 2)
+		},
+		"moved out of group": func(s *Scorecard) {
+			s.Items = append(s.Items, Item{Criterion: &group(s).Criteria[0]})
+			group(s).Criteria = nil
+		},
+		"group added": func(s *Scorecard) { s.Items = append(s.Items, Item{Group: &Group{ID: uuid.New(), Name: "x"}}) },
+		"item order":  func(s *Scorecard) { s.Items[0], s.Items[1] = s.Items[1], s.Items[0] },
 	} {
 		next := clone()
 		change(next)
@@ -273,9 +290,9 @@ func TestScorecardStructureEqual(t *testing.T) {
 	}
 }
 
-func TestScorecardNormalizeSortsInteractionTypes(t *testing.T) {
-	s := &Scorecard{InteractionTypes: []InteractionType{InteractionTypeEmail, InteractionTypeCall}}
+func TestScorecardNormalizeSortsTypes(t *testing.T) {
+	s := &Scorecard{Types: []InteractionType{InteractionTypeEmail, InteractionTypeCall}}
 	s.Normalize()
 
-	assert.Equal(t, []InteractionType{InteractionTypeCall, InteractionTypeEmail}, s.InteractionTypes)
+	assert.Equal(t, []InteractionType{InteractionTypeCall, InteractionTypeEmail}, s.Types)
 }
