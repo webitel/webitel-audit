@@ -310,13 +310,12 @@ func TestUpdateInvalidAfterMerge(t *testing.T) {
 	// A nil check: if the merged form passed, the store would return no error and the assert below fails.
 	patchOn(m, ctx, current(), nil)
 
-	// Confluence "Е2. Scorecards", US_2.4: a form needs at least one interaction type.
+	// A form needs at least one interaction type.
 	_, err := svc.Update(ctx, &model.Scorecard{ID: 3}, []string{model.MaskTypes})
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 }
 
-// Confluence "Е2. Scorecards", AC_02.12.01/AC_02.12.02: on a form with evaluations (editable = false) only
-// descriptive fields change; a structural change is rejected before the store writes anything.
+// On a form with evaluations (editable = false) only descriptive fields change; a structural change is rejected before the store writes anything.
 func TestUpdateFrozenStructure(t *testing.T) {
 	for _, tt := range []struct {
 		name   string

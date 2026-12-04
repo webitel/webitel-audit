@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -412,18 +413,18 @@ func TestScorecardSearch(t *testing.T) {
 		{"team", model.ScorecardSearch{TeamIDs: []int64{f.teamB}}, []string{"Beta form"}},
 		{"disabled", model.ScorecardSearch{Enabled: &no}, []string{"Beta form"}},
 		{"not editable", model.ScorecardSearch{Editable: &no}, []string{"Common form"}},
-		// q matches the criterion text too: the forms doc has one search, by form name or criterion name.
+		// q matches the form name or the criterion text.
 		{"q matches criterion text", model.ScorecardSearch{Q: "farew*"}, []string{"Beta form"}},
 		{"q skips the description", model.ScorecardSearch{Q: "desc"}, []string{}},
 		{"sort by name", model.ScorecardSearch{Sort: "+name"}, []string{"Alpha form", "Beta form", "Common form"}},
-		// Confluence "Е2. Scorecards", AC_02.01.04: interaction type filter matches any of the chosen types.
+		// The interaction type filter matches any of the chosen types.
 		{"any interaction type", model.ScorecardSearch{
 			Types: []model.InteractionType{model.InteractionTypeCall, model.InteractionTypeEmail},
 		}, []string{"Common form", "Beta form", "Alpha form"}},
 		{"one interaction type", model.ScorecardSearch{
 			Types: []model.InteractionType{model.InteractionTypeChat},
 		}, []string{"Beta form"}},
-		// Engine team_filter: forms of the agent's teams first, then forms without teams; other teams' forms hidden.
+		// Forms of the agent's teams first, then forms without teams; other teams' forms are hidden.
 		{"agent filter", model.ScorecardSearch{UserID: f.other}, []string{"Beta form", "Common form"}},
 		{"agent filter of a user without teams", model.ScorecardSearch{UserID: f.owner}, []string{"Common form"}},
 	}
@@ -473,7 +474,7 @@ func TestScorecardSearch(t *testing.T) {
 	})
 }
 
-// Engine cc_audit_form GetAllPage with ReplaceWebSearch: `*` is the only wildcard, ILIKE, no implicit %…%.
+// `*` is the only wildcard, ILIKE, no implicit %…%.
 func TestScorecardSearchWildcard(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
@@ -544,8 +545,8 @@ func TestScorecardUpdateReplacesChildren(t *testing.T) {
 	upd.Name = "Updated"
 	upd.UpdatedBy = f.other
 	upd.TeamIDs = []int64{f.teamB}
-	// Confluence "Е2. Scorecards", US_2.9: deleting a group keeps its criteria in the form without a group; the
-	// client moves them out of the group it drops.
+	// Deleting a group keeps its criteria in the form without a group: the client moves them out of the group it
+	// drops.
 	moved := *crit(out, 0)
 	upd.Items = []model.Item{{Criterion: &moved}, {Criterion: &model.Criterion{Type: model.CriterionTypeYes, Text: "New"}}}
 	upd.Normalize()
@@ -678,6 +679,120 @@ func TestScorecardUpdateRejectsForeignIDs(t *testing.T) {
 	assert.Equal(t, victim.Items, got.Items, "the victim form is untouched")
 }
 
+// childXmins maps every child row of the scorecard (kind:id) to its xmin: a row whose xmin did not change was not
+// rewritten.
+func childXmins(t *testing.T, id int32) map[string]string {
+	t.Helper()
+
+	db, err := testPM.Primary()
+	require.NoError(t, err)
+
+	rows, err := db.Query(context.Background(), `
+		SELECT 'group:' || id, xmin::text FROM audit.scorecard_group WHERE scorecard_id = $1
+		UNION ALL
+		SELECT 'criterion:' || id, xmin::text FROM audit.scorecard_criterion WHERE scorecard_id = $1
+		UNION ALL
+		SELECT 'option:' || o.id, o.xmin::text FROM audit.scorecard_criterion_option o
+			JOIN audit.scorecard_criterion c ON c.id = o.criterion_id WHERE c.scorecard_id = $1
+		UNION ALL
+		SELECT 'team:' || team_id, xmin::text FROM audit.scorecard_team WHERE scorecard_id = $1`, id)
+	require.NoError(t, err)
+
+	out := make(map[string]string)
+
+	var key, xmin string
+
+	_, err = pgx.ForEachRow(rows, []any{&key, &xmin}, func() error {
+		out[key] = xmin
+
+		return nil
+	})
+	require.NoError(t, err)
+
+	return out
+}
+
+// A change of the scorecard row alone (name, description, enabled, types) leaves every child row as it was.
+func TestScorecardScalarPatchKeepsChildRows(t *testing.T) {
+	f := newFixture(t)
+	out := create(t, f, "Scalar only")
+	svc := service.NewScorecardService(newStore())
+	ctx := asOwner(f)
+	before := childXmins(t, out.ID)
+	require.Len(t, before, 6, "a group, two criteria, two options, a team")
+
+	got, err := svc.Update(ctx, &model.Scorecard{ID: out.ID, Name: "Renamed"}, []string{model.MaskName})
+	require.NoError(t, err)
+	assert.Equal(t, "Renamed", got.Name)
+	assert.Equal(t, before, childXmins(t, out.ID))
+
+	got, err = svc.Update(ctx, &model.Scorecard{
+		ID: out.ID, Description: "new", Types: []model.InteractionType{model.InteractionTypeChat},
+	}, []string{model.MaskDescription, model.MaskEnabled, model.MaskTypes})
+	require.NoError(t, err)
+	assert.False(t, got.Enabled)
+	assert.Equal(t, before, childXmins(t, out.ID))
+	assert.Equal(t, out.Items, got.Items)
+}
+
+// Changing one option rewrites that option only; removing one deletes just that row.
+func TestScorecardOptionUpsert(t *testing.T) {
+	f := newFixture(t)
+	out := create(t, f, "Options")
+	s := newStore()
+	ctx := context.Background()
+	good, bad := crit(out, 1).Options[0].ID, crit(out, 1).Options[1].ID
+
+	before := childXmins(t, out.ID)
+
+	upd := out.Clone()
+	crit(&upd, 1).Options[1].Score = -2
+
+	got, err := update(ctx, s, f.dc, &upd, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{good, bad}, []uuid.UUID{crit(got, 1).Options[0].ID, crit(got, 1).Options[1].ID})
+	assert.InDelta(t, -2, crit(got, 1).Options[1].Score, 0)
+
+	after := childXmins(t, out.ID)
+	assert.NotEqual(t, before["option:"+bad.String()], after["option:"+bad.String()], "the changed option is rewritten")
+
+	delete(before, "option:"+bad.String())
+	delete(after, "option:"+bad.String())
+	assert.Equal(t, before, after, "nothing else is rewritten")
+
+	upd = got.Clone()
+	crit(&upd, 1).Options = crit(&upd, 1).Options[:1]
+
+	got, err = update(ctx, s, f.dc, &upd, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []model.Option{crit(out, 1).Options[0]}, crit(got, 1).Options)
+
+	removed := childXmins(t, out.ID)
+	assert.NotContains(t, removed, "option:"+bad.String())
+	assert.Equal(t, before, removed, "the other rows are untouched")
+}
+
+// An option keeps its id when it moves to another criterion of the same scorecard.
+func TestScorecardOptionMovesBetweenCriteria(t *testing.T) {
+	f := newFixture(t)
+	out := create(t, f, "Move option")
+	s := newStore()
+
+	upd := out.Clone()
+	moved := crit(&upd, 1).Options[1]
+	crit(&upd, 1).Options = crit(&upd, 1).Options[:1]
+	upd.Items = append(upd.Items, model.Item{Criterion: &model.Criterion{
+		ID: uuid.New(), Type: model.CriterionTypeChoice, Text: "Pace", Weight: 1,
+		Options: []model.Option{{ID: uuid.New(), Name: "Fine", Score: 1}, moved},
+	}})
+
+	got, err := update(context.Background(), s, f.dc, &upd, nil)
+	require.NoError(t, err)
+	require.Len(t, crit(got, 2).Options, 2)
+	assert.Equal(t, moved, crit(got, 2).Options[1])
+	assert.Len(t, crit(got, 1).Options, 1)
+}
+
 // The frozen-structure rule lives in the service: these go through it, on the real store.
 // The steps run in order and share the form.
 func TestScorecardNotEditable(t *testing.T) {
@@ -692,7 +807,7 @@ func TestScorecardNotEditable(t *testing.T) {
 	_, err = db.Exec(ctx, `UPDATE audit.scorecard SET editable = false WHERE id = $1`, out.ID)
 	require.NoError(t, err)
 
-	// Confluence "Е2. Scorecards", AC_02.12.02: a form with evaluations keeps its structure...
+	// A form with evaluations keeps its structure...
 	t.Run("structural update is refused", func(t *testing.T) {
 		structural := out.Clone()
 		crit(&structural, 0).Weight = 2
@@ -702,7 +817,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
-	// Confluence "Е2. Scorecards", AC_02.12.02: Interaction type is a structural field too.
+	// Interaction type is a structural field too.
 	t.Run("interaction type is structural", func(t *testing.T) {
 		otherType := out.Clone()
 		otherType.Types = []model.InteractionType{model.InteractionTypeChat}
@@ -711,8 +826,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
-	// Confluence "Е2. Scorecards", AC_02.12.01: name, description, teams, criterion descriptions and group
-	// names stay editable (state is not content).
+	// Name, description, teams, criterion descriptions and group names stay editable.
 	var got *model.ScorecardView
 
 	t.Run("descriptive update is allowed", func(t *testing.T) {
@@ -755,7 +869,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		assert.Equal(t, "Start", groupOf(&patched.Scorecard).Name)
 	})
 
-	// Confluence "Е2. Scorecards", AC_02.02.03 / AC_02.14.01: a scorecard with evaluations cannot be deleted.
+	// A scorecard with evaluations cannot be deleted.
 	t.Run("delete is refused", func(t *testing.T) {
 		err := s.Delete(ctx, f.dc, out.ID, nil)
 		assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
@@ -763,9 +877,8 @@ func TestScorecardNotEditable(t *testing.T) {
 	})
 }
 
-// A form copied from engine as is (Say "Yes" required and critical, critical_violation on Score and Option).
-// Renaming it, used, is not a structural change (Confluence "Е2. Scorecards", AC_02.15.02: Required is cleared
-// for Say "Yes"). A change through items is not covered: the stray critical stays in the database.
+// A form copied from the engine as is (Yes required and critical, critical on Score and Option). Renaming it, used,
+// is not a structural change: Normalize clears Required of Yes. The stray critical of Score and Option stays.
 func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
@@ -785,7 +898,7 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 				comment_required, min_score, max_score)
 			VALUES ($1, 0, %[1]d, 'Score', true, true, false, 0, 5),
 				($1, 1, %[2]d, 'Option', false, true, false, NULL, NULL),
-				($1, 2, %[3]d, 'Yes', true, true, false, NULL, NULL)
+				($1, 2, %[3]d, 'Yes', true, true, true, NULL, NULL)
 			RETURNING id, type)
 		INSERT INTO audit.scorecard_criterion_option (criterion_id, position, name, score)
 		SELECT id, 0, 'Good', 1 FROM c WHERE type = %[2]d`,

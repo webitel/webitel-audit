@@ -287,14 +287,12 @@ func criterionFromProto(q *auditv1.Criterion) (model.Criterion, error) {
 		return model.Criterion{}, err
 	}
 
-	out := model.Criterion{
-		ID: id, Text: q.GetText(), Description: q.GetDescription(), Required: q.GetRequired(),
-		AllowNA: q.GetAllowNa(), Weight: q.GetWeight(),
-	}
+	out := model.Criterion{ID: id, Text: q.GetText(), Description: q.GetDescription(), AllowNA: q.GetAllowNa()}
 
 	switch kind := q.GetKind().(type) {
 	case *auditv1.Criterion_Score:
 		out.Type = model.CriterionTypeScore
+		out.Required, out.Weight = kind.Score.GetRequired(), kind.Score.GetWeight()
 		out.Min = toInt16(kind.Score.GetScale().GetFirst())
 		out.Max = toInt16(kind.Score.GetScale().GetLast())
 
@@ -305,6 +303,7 @@ func criterionFromProto(q *auditv1.Criterion) (model.Criterion, error) {
 		}
 	case *auditv1.Criterion_Choice:
 		out.Type = model.CriterionTypeChoice
+		out.Required, out.Weight = kind.Choice.GetRequired(), kind.Choice.GetWeight()
 
 		for _, o := range kind.Choice.GetOptions() {
 			oid, err := parseID("criterion.choice.options.id", o.GetId())
@@ -318,6 +317,7 @@ func criterionFromProto(q *auditv1.Criterion) (model.Criterion, error) {
 		}
 	case *auditv1.Criterion_Yes:
 		out.Type = model.CriterionTypeYes
+		out.Weight = 1
 		out.Critical = kind.Yes.GetCritical()
 		out.CommentRequired = kind.Yes.GetCommentRequired()
 	default:
@@ -395,21 +395,21 @@ func scorecardToProto(v *model.ScorecardView) *auditv1.Scorecard {
 }
 
 func criterionToProto(c *model.Criterion) *auditv1.Criterion {
-	out := &auditv1.Criterion{
-		Id: c.ID.String(), Text: c.Text, Description: c.Description, Required: c.Required,
-		AllowNa: c.AllowNA, Weight: c.Weight,
-	}
+	out := &auditv1.Criterion{Id: c.ID.String(), Text: c.Text, Description: c.Description, AllowNa: c.AllowNA}
 
 	switch c.Type {
 	case model.CriterionTypeScore:
-		score := &auditv1.Score{Scale: &auditv1.ScoreRange{First: int32(c.Min), Last: int32(c.Max)}}
+		score := &auditv1.Score{
+			Scale:    &auditv1.ScoreRange{First: int32(c.Min), Last: int32(c.Max)},
+			Required: c.Required, Weight: c.Weight,
+		}
 		if c.CommentThreshold != nil {
 			score.CommentThreshold = new(int32(*c.CommentThreshold))
 		}
 
 		out.Kind = &auditv1.Criterion_Score{Score: score}
 	case model.CriterionTypeChoice:
-		choice := &auditv1.Choice{}
+		choice := &auditv1.Choice{Required: c.Required, Weight: c.Weight}
 		for _, o := range c.Options {
 			choice.Options = append(choice.Options, &auditv1.Option{
 				Id: o.ID.String(), Name: o.Name, Score: o.Score, CommentRequired: o.CommentRequired,

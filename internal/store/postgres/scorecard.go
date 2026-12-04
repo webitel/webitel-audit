@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -133,7 +134,11 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 			return parseScorecardError(err)
 		}
 
-		if err := writeChildren(ctx, tx, domainID, id, in); err != nil {
+		if err := replaceTeams(ctx, tx, domainID, id, in.TeamIDs); err != nil {
+			return err
+		}
+
+		if err := writeChildren(ctx, tx, id, in); err != nil {
 			return err
 		}
 
@@ -197,13 +202,15 @@ func (s *ScorecardStore) Patch(
 			return err
 		}
 
+		before := current.Clone()
 		next := &current.Scorecard
+
 		if err := mutate(next, editable); err != nil {
 			return err
 		}
 
 		next.ID = id
-		out, err = save(ctx, tx, domainID, next)
+		out, err = save(ctx, tx, domainID, &before, next)
 
 		return err
 	})
@@ -214,8 +221,9 @@ func (s *ScorecardStore) Patch(
 	return out, nil
 }
 
-// save writes in over the locked scorecard in.ID and reads it back.
-func save(ctx context.Context, tx querier, domainID int64, in *model.Scorecard) (*model.ScorecardView, error) {
+// save writes in over the locked scorecard in.ID and reads it back; teams and items are written only when they
+// differ from before.
+func save(ctx context.Context, tx querier, domainID int64, before, in *model.Scorecard) (*model.ScorecardView, error) {
 	sql, args, err := psql.Update("audit.scorecard").
 		Set("name", in.Name).
 		Set("description", nullIfEmpty(in.Description)).
@@ -233,8 +241,16 @@ func save(ctx context.Context, tx querier, domainID int64, in *model.Scorecard) 
 		return nil, parseScorecardError(err)
 	}
 
-	if err := writeChildren(ctx, tx, domainID, in.ID, in); err != nil {
-		return nil, err
+	if !sameIDs(before.TeamIDs, in.TeamIDs) {
+		if err := replaceTeams(ctx, tx, domainID, in.ID, in.TeamIDs); err != nil {
+			return nil, err
+		}
+	}
+
+	if !reflect.DeepEqual(before.Items, in.Items) {
+		if err := writeChildren(ctx, tx, in.ID, in); err != nil {
+			return nil, err
+		}
 	}
 
 	return readOne(ctx, tx, domainID, in.ID, nil)
@@ -402,7 +418,7 @@ func buildSearch(domainID int64, p *model.ScorecardSearch, rbac *store.RBAC, pag
 		q = q.Where("s.types && ?::smallint[]", p.Types)
 	}
 
-	// Engine cc_audit_form GetAllPage team_filter: forms without teams or with a team of the user's agent.
+	// Forms without teams or with a team the user is an agent of.
 	const userTeam = `EXISTS (` + formTeam + `AND EXISTS (SELECT 1 FROM call_center.cc_agent ag
 		WHERE ag.team_id = st.team_id AND ag.domain_id = st.domain_id AND ag.user_id = ?))`
 	if p.UserID != 0 {
@@ -632,18 +648,20 @@ func loadItems(ctx context.Context, db querier, byID map[int32]*model.ScorecardV
 	return err
 }
 
-// writeChildren makes the teams, groups, criteria and options of scorecard id exactly those of in, rejecting any id
-// that belongs to another scorecard. Groups and loose criteria take their index in in.Items as position, a grouped
-// criterion its index in the group; a group left out of in is deleted, its criteria with it unless in moves them.
-func writeChildren(ctx context.Context, tx querier, domainID int64, id int32, in *model.Scorecard) error {
-	if err := replaceTeams(ctx, tx, domainID, id, in.TeamIDs); err != nil {
-		return err
-	}
+// sameIDs reports whether a and b hold the same ids, in any order.
+func sameIDs(a, b []int64) bool {
+	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
+}
 
+// writeChildren makes the groups, criteria and options of scorecard id exactly those of in, rejecting any id that
+// belongs to another scorecard. Groups and loose criteria take their index in in.Items as position, a grouped
+// criterion its index in the group; a group left out of in is deleted, its criteria with it unless in moves them.
+func writeChildren(ctx context.Context, tx querier, id int32, in *model.Scorecard) error {
 	criteria := in.Criteria()
 
 	groupIDs := make([]uuid.UUID, 0, len(in.Items))
 	criterionIDs := make([]uuid.UUID, 0, len(criteria))
+	optionIDs := make([]uuid.UUID, 0)
 
 	for _, it := range in.Items {
 		if it.Group != nil {
@@ -653,19 +671,25 @@ func writeChildren(ctx context.Context, tx querier, domainID int64, id int32, in
 
 	for _, c := range criteria {
 		criterionIDs = append(criterionIDs, c.ID)
+
+		for _, o := range c.Options {
+			optionIDs = append(optionIDs, o.ID)
+		}
 	}
 
 	batch := &pgx.Batch{}
 	batch.Queue(`DELETE FROM audit.scorecard_criterion WHERE scorecard_id = $1 AND NOT id = ANY($2::uuid[])`, id, criterionIDs)
 	batch.Queue(`DELETE FROM audit.scorecard_group WHERE scorecard_id = $1 AND NOT id = ANY($2::uuid[])`, id, groupIDs)
 	batch.Queue(`DELETE FROM audit.scorecard_criterion_option o USING audit.scorecard_criterion c
-		WHERE c.id = o.criterion_id AND c.scorecard_id = $1`, id)
+		WHERE c.id = o.criterion_id AND c.scorecard_id = $1 AND NOT o.id = ANY($2::uuid[])`, id, optionIDs)
 
 	if err := execBatch(ctx, tx, batch, false); err != nil {
 		return err
 	}
 
 	// Rows are upserted one by one; the unique group name is deferred to the commit, so names may move between groups.
+	// Each upsert returns one row when the id is free or already ours (changed or not), none for an id of another
+	// scorecard; the existence check sees the rows as they were before the statement.
 	batch = &pgx.Batch{}
 
 	for i, it := range in.Items {
@@ -676,10 +700,16 @@ func writeChildren(ctx context.Context, tx querier, domainID int64, id int32, in
 		}
 
 		g := it.Group
-		batch.Queue(`INSERT INTO audit.scorecard_group AS g (id, scorecard_id, name, position)
-			VALUES (@id, @scorecard_id, @name, @position)
-			ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position
-			WHERE g.scorecard_id = excluded.scorecard_id`,
+		batch.Queue(`WITH up AS (
+				INSERT INTO audit.scorecard_group AS g (id, scorecard_id, name, position)
+				VALUES (@id, @scorecard_id, @name, @position)
+				ON CONFLICT (id) DO UPDATE SET name = excluded.name, position = excluded.position
+				WHERE g.scorecard_id = excluded.scorecard_id
+					AND (g.name, g.position) IS DISTINCT FROM (excluded.name, excluded.position)
+				RETURNING 1)
+			SELECT FROM up
+			UNION ALL
+			SELECT FROM audit.scorecard_group WHERE id = @id AND scorecard_id = @scorecard_id AND NOT EXISTS (SELECT FROM up)`,
 			pgx.NamedArgs{"id": g.ID, "scorecard_id": id, "name": g.Name, "position": toPosition(i)})
 
 		for j := range g.Criteria {
@@ -697,18 +727,29 @@ func queueCriterion(batch *pgx.Batch, scorecardID int32, groupID *uuid.UUID, pos
 		minScore, maxScore = &c.Min, &c.Max
 	}
 
-	batch.Queue(`INSERT INTO audit.scorecard_criterion AS c (id, scorecard_id, group_id, position, type, text,
-			description, required, critical, allow_na, min_score, max_score, weight, comment_required,
-			comment_threshold)
-		VALUES (@id, @scorecard_id, @group_id, @position, @type, @text, @description, @required,
-			@critical, @allow_na, @min_score, @max_score, @weight, @comment_required, @comment_threshold)
-		ON CONFLICT (id) DO UPDATE SET group_id = excluded.group_id, position = excluded.position,
-			type = excluded.type, text = excluded.text, description = excluded.description,
-			required = excluded.required, critical = excluded.critical,
-			allow_na = excluded.allow_na, min_score = excluded.min_score, max_score = excluded.max_score,
-			weight = excluded.weight, comment_required = excluded.comment_required,
-			comment_threshold = excluded.comment_threshold
-		WHERE c.scorecard_id = excluded.scorecard_id`,
+	batch.Queue(`WITH up AS (
+			INSERT INTO audit.scorecard_criterion AS c (id, scorecard_id, group_id, position, type, text,
+				description, required, critical, allow_na, min_score, max_score, weight, comment_required,
+				comment_threshold)
+			VALUES (@id, @scorecard_id, @group_id, @position, @type, @text, @description, @required,
+				@critical, @allow_na, @min_score, @max_score, @weight, @comment_required, @comment_threshold)
+			ON CONFLICT (id) DO UPDATE SET group_id = excluded.group_id, position = excluded.position,
+				type = excluded.type, text = excluded.text, description = excluded.description,
+				required = excluded.required, critical = excluded.critical,
+				allow_na = excluded.allow_na, min_score = excluded.min_score, max_score = excluded.max_score,
+				weight = excluded.weight, comment_required = excluded.comment_required,
+				comment_threshold = excluded.comment_threshold
+			WHERE c.scorecard_id = excluded.scorecard_id
+				AND (c.group_id, c.position, c.type, c.text, c.description, c.required, c.critical, c.allow_na,
+					c.min_score, c.max_score, c.weight, c.comment_required, c.comment_threshold)
+				IS DISTINCT FROM (excluded.group_id, excluded.position, excluded.type, excluded.text,
+					excluded.description, excluded.required, excluded.critical, excluded.allow_na,
+					excluded.min_score, excluded.max_score, excluded.weight, excluded.comment_required,
+					excluded.comment_threshold)
+			RETURNING 1)
+		SELECT FROM up
+		UNION ALL
+		SELECT FROM audit.scorecard_criterion WHERE id = @id AND scorecard_id = @scorecard_id AND NOT EXISTS (SELECT FROM up)`,
 		pgx.NamedArgs{
 			"id": c.ID, "scorecard_id": scorecardID, "group_id": groupID, "position": position, "type": c.Type,
 			"text": c.Text, "description": nullIfEmpty(c.Description), "required": c.Required,
@@ -718,12 +759,25 @@ func queueCriterion(batch *pgx.Batch, scorecardID int32, groupID *uuid.UUID, pos
 		})
 
 	for k, o := range c.Options {
-		batch.Queue(`INSERT INTO audit.scorecard_criterion_option (id, criterion_id, position, name, score, comment_required)
-			VALUES (@id, @criterion_id, @position, @name, @score, @comment_required)
-			ON CONFLICT (id) DO NOTHING`,
+		// An existing option is ours when its current criterion is; it may move to another criterion of the form.
+		batch.Queue(`WITH up AS (
+				INSERT INTO audit.scorecard_criterion_option AS o (id, criterion_id, position, name, score, comment_required)
+				VALUES (@id, @criterion_id, @position, @name, @score, @comment_required)
+				ON CONFLICT (id) DO UPDATE SET criterion_id = excluded.criterion_id, position = excluded.position,
+					name = excluded.name, score = excluded.score, comment_required = excluded.comment_required
+				WHERE EXISTS (SELECT FROM audit.scorecard_criterion c
+						WHERE c.id = o.criterion_id AND c.scorecard_id = @scorecard_id)
+					AND (o.criterion_id, o.position, o.name, o.score, o.comment_required)
+					IS DISTINCT FROM (excluded.criterion_id, excluded.position, excluded.name, excluded.score,
+						excluded.comment_required)
+				RETURNING 1)
+			SELECT FROM up
+			UNION ALL
+			SELECT FROM audit.scorecard_criterion_option o JOIN audit.scorecard_criterion c ON c.id = o.criterion_id
+			WHERE o.id = @id AND c.scorecard_id = @scorecard_id AND NOT EXISTS (SELECT FROM up)`,
 			pgx.NamedArgs{
-				"id": o.ID, "criterion_id": c.ID, "position": toPosition(k), "name": o.Name,
-				"score": o.Score, "comment_required": o.CommentRequired,
+				"id": o.ID, "criterion_id": c.ID, "scorecard_id": scorecardID, "position": toPosition(k),
+				"name": o.Name, "score": o.Score, "comment_required": o.CommentRequired,
 			})
 	}
 }

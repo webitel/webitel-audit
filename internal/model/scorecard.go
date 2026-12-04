@@ -64,7 +64,6 @@ const (
 // MaskAll lists every field an update can change.
 var MaskAll = []string{MaskName, MaskDescription, MaskEnabled, MaskTypes, MaskTeams, MaskItems}
 
-// FailedPrecondition, not PermissionDenied: the caller has the right, the state of the scorecard refuses the change.
 var ErrNotEditable = errors.New("scorecard has evaluations, its structure cannot be changed",
 	errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.not_editable"))
 
@@ -74,7 +73,7 @@ type Scorecard struct {
 	Name        string
 	Description string
 	Enabled     bool
-	// Editable is false once the form was used;
+	// Editable is false once the form has evaluations.
 	Editable bool
 	Types    []InteractionType
 	TeamIDs  []int64
@@ -188,7 +187,8 @@ func (s *Scorecard) Clone() Scorecard {
 	out := *s
 	out.Types = slices.Clone(s.Types)
 	out.TeamIDs = slices.Clone(s.TeamIDs)
-	out.Items = make([]Item, len(s.Items))
+	// slices.Clone keeps nil as nil, so a clone is reflect.DeepEqual to the original.
+	out.Items = slices.Clone(s.Items)
 
 	for i, it := range s.Items {
 		if it.Criterion != nil {
@@ -201,7 +201,7 @@ func (s *Scorecard) Clone() Scorecard {
 		}
 
 		g := *it.Group
-		g.Criteria = make([]Criterion, len(it.Group.Criteria))
+		g.Criteria = slices.Clone(it.Group.Criteria)
 
 		for j := range it.Group.Criteria {
 			g.Criteria[j] = it.Group.Criteria[j].clone()
@@ -246,7 +246,7 @@ func (c *Criterion) clone() Criterion {
 	return out
 }
 
-// Normalize trims names, issues missing ids and sets weight 1 and not required for Say "Yes".
+// Normalize trims names, issues missing ids and makes a Yes criterion weight 1 and not required.
 func (s *Scorecard) Normalize() {
 	s.Name = strings.TrimSpace(s.Name)
 
@@ -275,10 +275,6 @@ func (c *Criterion) normalize() {
 	if c.Type == CriterionTypeYes {
 		c.Weight = 1
 		c.Required = false
-
-		if c.Critical {
-			c.CommentRequired = true
-		}
 	}
 
 	for j := range c.Options {
@@ -368,7 +364,7 @@ func (s *Scorecard) Validate() error {
 		hasScoredRequired = hasScoredRequired || (c.Required && c.MaxScore() > 0)
 	}
 
-	// Confluence «Е2. Scorecards», US_2.16: an enabled form needs a required Score/Choice criterion with max > 0.
+	// An enabled form needs a required Score/Choice criterion with max > 0.
 	if s.Enabled && !hasScoredRequired {
 		return invalid("no_required_criterion", "add at least one required criterion with a maximum score above 0")
 	}
@@ -400,19 +396,16 @@ func (c *Criterion) validate(seenIDs map[uuid.UUID]bool) error {
 		return invalid("criterion.weight", "weight must be a finite number")
 	}
 
-	// Confluence «Е2. Scorecards», US_2.10: weight 1..10 with at most two decimals.
 	if c.Weight < WeightMin || c.Weight > WeightMax || math.Abs(c.Weight*100-math.Round(c.Weight*100)) > 1e-9 {
 		return invalid("criterion.weight", "weight must be 1 to 10 with at most two decimals")
 	}
 
 	switch c.Type {
 	case CriterionTypeScore:
-		// Confluence «Е2. Scorecards», US_2.7: score range -15..15 with max >= 0.
 		if c.Min < ScoreMin || c.Max > ScoreMax || c.Min > c.Max || c.Max < 0 {
 			return invalid("criterion.score_range", "score range must satisfy -15 <= min <= max <= 15 and max >= 0")
 		}
 
-		// Confluence «Е2. Scorecards», US_2.11: a Score criterion requires a comment at or below its threshold.
 		if c.CommentRequired && c.CommentThreshold == nil {
 			return invalid("criterion.comment_threshold", "comment threshold is required")
 		}
@@ -457,6 +450,9 @@ func (c *Criterion) validate(seenIDs map[uuid.UUID]bool) error {
 			return invalid("criterion.option_score", "at least one option score must be 0 or more")
 		}
 	case CriterionTypeYes:
+		if c.Critical && !c.CommentRequired {
+			return invalid("criterion.comment_required", "comment_required must be set for a critical criterion")
+		}
 	default:
 		return invalid("criterion.type", fmt.Sprintf("unknown criterion type %d", c.Type))
 	}
@@ -500,8 +496,8 @@ type structureCriterion struct {
 	Options          []Option      `json:"options"`
 }
 
-// StructureEqual reports whether next keeps the structure of s (Confluence «Е2. Scorecards», AC_02.12.02: a form
-// with evaluations can change only its descriptive fields).
+// StructureEqual reports whether next keeps the structure of s: a form with evaluations can change only its
+// descriptive fields.
 func (s *Scorecard) StructureEqual(next *Scorecard) bool {
 	if !slices.Equal(slices.Sorted(slices.Values(s.Types)), slices.Sorted(slices.Values(next.Types))) {
 		return false

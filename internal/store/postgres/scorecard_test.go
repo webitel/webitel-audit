@@ -48,7 +48,7 @@ func TestBuildSearchFilters(t *testing.T) {
 	}
 
 	assert.Equal(t, store.AccessRead, args[2], "search checks the read bit")
-	// Engine ReplaceWebSearch: only `*` is a wildcard and nothing is added around the text.
+	// Only `*` is a wildcard and nothing is added around the text.
 	assert.Equal(t, `50\%\_off%`, args[4])
 	assert.Equal(t, args[4], args[5], "q matches the criterion text the same way")
 	assert.NotContains(t, sql, "description ILIKE", "q does not search the description")
@@ -85,4 +85,12 @@ func TestParseScorecardErrorTeamFK(t *testing.T) {
 
 	other := parseScorecardError(&pgconn.PgError{Code: "23503", ConstraintName: "scorecard_acl_object_fk"})
 	assert.Equal(t, "store.pg.foreign_key", errors.ID(other))
+}
+
+func TestSameIDs(t *testing.T) {
+	assert.True(t, sameIDs(nil, []int64{}))
+	assert.True(t, sameIDs([]int64{3, 1}, []int64{1, 3}), "order does not matter")
+	assert.True(t, sameIDs([]int64{1, 1}, []int64{1}), "duplicates do not matter")
+	assert.False(t, sameIDs([]int64{1}, []int64{1, 2}))
+	assert.False(t, sameIDs([]int64{1}, nil))
 }

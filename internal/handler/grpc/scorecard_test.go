@@ -38,7 +38,7 @@ func fullView() *model.ScorecardView {
 			TeamIDs: []int64{7},
 			Items: []model.Item{
 				{Criterion: &model.Criterion{
-					ID: uuid.New(), Type: model.CriterionTypeChoice, Text: "Tone", Weight: 1,
+					ID: uuid.New(), Type: model.CriterionTypeChoice, Text: "Tone", Required: true, Weight: 3,
 					Options: []model.Option{
 						{ID: uuid.New(), Name: "Good", Score: 1.5, CommentRequired: false},
 						{ID: uuid.New(), Name: "Bad", Score: -1, CommentRequired: true},
@@ -81,7 +81,10 @@ func TestScorecardRoundTrip(t *testing.T) {
 
 	// Items keep the display order: loose criterion, group, loose criterion.
 	require.Len(t, pb.GetItems(), 3)
-	options := pb.GetItems()[0].GetCriterion().GetChoice().GetOptions()
+	choice := pb.GetItems()[0].GetCriterion().GetChoice()
+	assert.True(t, choice.GetRequired())
+	assert.InDelta(t, 3, choice.GetWeight(), 0)
+	options := choice.GetOptions()
 	require.Len(t, options, 2)
 	assert.True(t, options[1].GetCommentRequired())
 
@@ -91,6 +94,8 @@ func TestScorecardRoundTrip(t *testing.T) {
 	score := group.GetCriteria()[0].GetScore()
 	assert.Equal(t, &auditv1.ScoreRange{First: -2, Last: 5}, score.GetScale())
 	assert.Equal(t, int32(2), score.GetCommentThreshold())
+	assert.True(t, score.GetRequired())
+	assert.InDelta(t, 2.5, score.GetWeight(), 0)
 
 	yes := pb.GetItems()[2].GetCriterion().GetYes()
 	assert.True(t, yes.GetCritical())
@@ -122,12 +127,14 @@ func TestJSONNames(t *testing.T) {
 // The kind oneof decides the database type and which flat fields the model carries.
 func TestCriterionKindMapping(t *testing.T) {
 	score, err := criterionFromProto(&auditv1.Criterion{Kind: &auditv1.Criterion_Score{Score: &auditv1.Score{
-		Scale: &auditv1.ScoreRange{First: -3, Last: 7},
+		Scale: &auditv1.ScoreRange{First: -3, Last: 7}, Required: true, Weight: 2.5,
 	}}})
 	require.NoError(t, err)
 	assert.Equal(t, model.CriterionTypeScore, score.Type)
 	assert.Equal(t, int16(-3), score.Min)
 	assert.Equal(t, int16(7), score.Max)
+	assert.True(t, score.Required)
+	assert.InDelta(t, 2.5, score.Weight, 0)
 	assert.False(t, score.CommentRequired, "no threshold: the comment is optional")
 	assert.Nil(t, score.CommentThreshold)
 
@@ -139,16 +146,21 @@ func TestCriterionKindMapping(t *testing.T) {
 	assert.Equal(t, new(int16(0)), zero.CommentThreshold, "0 is a real threshold")
 
 	choice, err := criterionFromProto(&auditv1.Criterion{Kind: &auditv1.Criterion_Choice{Choice: &auditv1.Choice{
-		Options: []*auditv1.Option{{Name: "A", Score: 2, CommentRequired: true}},
+		Options: []*auditv1.Option{{Name: "A", Score: 2, CommentRequired: true}}, Required: true, Weight: 4,
 	}}})
 	require.NoError(t, err)
 	assert.Equal(t, model.CriterionTypeChoice, choice.Type)
 	assert.Equal(t, []model.Option{{Name: "A", Score: 2, CommentRequired: true}}, choice.Options)
+	assert.True(t, choice.Required)
+	assert.InDelta(t, 4, choice.Weight, 0)
 
 	yes, err := criterionFromProto(&auditv1.Criterion{Kind: &auditv1.Criterion_Yes{Yes: &auditv1.Yes{Critical: true}}})
 	require.NoError(t, err)
 	assert.Equal(t, model.CriterionTypeYes, yes.Type)
 	assert.True(t, yes.Critical)
+	assert.False(t, yes.CommentRequired, "passed as sent: Validate refuses a critical criterion without comment")
+	assert.False(t, yes.Required)
+	assert.InDelta(t, 1, yes.Weight, 0, "a Yes criterion has no weight in the API")
 
 	_, err = criterionFromProto(&auditv1.Criterion{Text: "no kind"})
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
@@ -183,8 +195,8 @@ func TestScorecardFromProtoEmptyIDs(t *testing.T) {
 	assert.NotEqual(t, uuid.Nil, c.Options[0].ID)
 }
 
-// uuid.Parse also reads 32 hex digits, braces and urn: forms; only the canonical text is an id. Temporary keys of
-// the earlier API are refused, and so is the zero uuid (it would read as a new row).
+// uuid.Parse also reads 32 hex digits, braces and urn: forms; only the canonical text is an id. Temporary keys
+// such as "g1" are refused, and so is the zero uuid (it would read as a new row).
 func TestParseID(t *testing.T) {
 	id := uuid.New()
 
@@ -395,15 +407,18 @@ func validCreate() *auditv1.CreateScorecardRequest {
 		Types: []auditv1.InteractionType{auditv1.InteractionType_INTERACTION_TYPE_CALL},
 		Items: []*auditv1.Item{
 			{Kind: &auditv1.Item_Criterion{Criterion: &auditv1.Criterion{
-				Text: "Greeting", Weight: 1, Kind: &auditv1.Criterion_Score{Score: &auditv1.Score{
-					Scale: &auditv1.ScoreRange{First: 0, Last: 5},
+				Text: "Greeting", Kind: &auditv1.Criterion_Score{Score: &auditv1.Score{
+					Scale: &auditv1.ScoreRange{First: 0, Last: 5}, Required: true, Weight: 1,
 				}},
 			}}},
 			{Kind: &auditv1.Item_Group{Group: &auditv1.Group{Name: "Tone", Criteria: []*auditv1.Criterion{{
-				Text: "Polite", Weight: 1, Kind: &auditv1.Criterion_Choice{Choice: &auditv1.Choice{
-					Options: []*auditv1.Option{{Name: "Yes", Score: 1}, {Name: "No", Score: -1}},
+				Text: "Polite", Kind: &auditv1.Criterion_Choice{Choice: &auditv1.Choice{
+					Options: []*auditv1.Option{{Name: "Yes", Score: 1}, {Name: "No", Score: -1}}, Weight: 1,
 				}},
 			}}}}},
+			{Kind: &auditv1.Item_Criterion{Criterion: &auditv1.Criterion{
+				Text: "Closing", Kind: &auditv1.Criterion_Yes{Yes: &auditv1.Yes{}},
+			}}},
 		},
 	}}
 }
@@ -421,6 +436,9 @@ func TestProtoValidation(t *testing.T) {
 	choice := func(r *auditv1.CreateScorecardRequest) *auditv1.Choice {
 		return r.GetScorecard().GetItems()[1].GetGroup().GetCriteria()[0].GetChoice()
 	}
+	yes := func(r *auditv1.CreateScorecardRequest) *auditv1.Yes {
+		return r.GetScorecard().GetItems()[2].GetCriterion().GetYes()
+	}
 
 	for _, tt := range []struct {
 		name   string
@@ -435,10 +453,18 @@ func TestProtoValidation(t *testing.T) {
 		{"unknown type", func(r *auditv1.CreateScorecardRequest) { r.Scorecard.Types = append(r.Scorecard.Types, 65537) }, false},
 		{"unspecified type", func(r *auditv1.CreateScorecardRequest) { r.Scorecard.Types = append(r.Scorecard.Types, 0) }, false},
 		{"duplicate type", func(r *auditv1.CreateScorecardRequest) { r.Scorecard.Types = append(r.Scorecard.Types, 1) }, false},
-		{"weight 0.99", func(r *auditv1.CreateScorecardRequest) { score(r).Weight = 0.99 }, false},
-		{"weight 0", func(r *auditv1.CreateScorecardRequest) { score(r).Weight = 0 }, false},
-		{"weight 10", func(r *auditv1.CreateScorecardRequest) { score(r).Weight = 10 }, true},
-		{"weight 10.01", func(r *auditv1.CreateScorecardRequest) { score(r).Weight = 10.01 }, false},
+		{"score weight 0.99", func(r *auditv1.CreateScorecardRequest) { score(r).GetScore().Weight = 0.99 }, false},
+		{"score weight 0", func(r *auditv1.CreateScorecardRequest) { score(r).GetScore().Weight = 0 }, false},
+		{"score weight 10", func(r *auditv1.CreateScorecardRequest) { score(r).GetScore().Weight = 10 }, true},
+		{"score weight 10.01", func(r *auditv1.CreateScorecardRequest) { score(r).GetScore().Weight = 10.01 }, false},
+		{"choice weight 0", func(r *auditv1.CreateScorecardRequest) { choice(r).Weight = 0 }, false},
+		{"choice weight 10", func(r *auditv1.CreateScorecardRequest) { choice(r).Weight = 10 }, true},
+		{"choice weight 10.01", func(r *auditv1.CreateScorecardRequest) { choice(r).Weight = 10.01 }, false},
+		{"critical yes with comment", func(r *auditv1.CreateScorecardRequest) {
+			yes(r).Critical, yes(r).CommentRequired = true, true
+		}, true},
+		{"critical yes without comment", func(r *auditv1.CreateScorecardRequest) { yes(r).Critical = true }, false},
+		{"yes comment without critical", func(r *auditv1.CreateScorecardRequest) { yes(r).CommentRequired = true }, true},
 		{"criterion uuid", func(r *auditv1.CreateScorecardRequest) { score(r).Id = uuid.NewString() }, true},
 		{"criterion temporary key", func(r *auditv1.CreateScorecardRequest) { score(r).Id = "q1" }, false},
 		{"group temporary key", func(r *auditv1.CreateScorecardRequest) { r.Scorecard.Items[1].GetGroup().Id = "g1" }, false},

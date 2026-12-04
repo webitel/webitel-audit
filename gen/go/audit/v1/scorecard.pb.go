@@ -97,7 +97,8 @@ type Scorecard struct {
 	Items []*Item `protobuf:"bytes,9,rep,name=items,proto3" json:"items,omitempty"`
 	// On input only id is read.
 	Teams []*Lookup `protobuf:"bytes,10,rep,name=teams,proto3" json:"teams,omitempty"`
-	// Output only. False once the scorecard has evaluations: types and items are frozen and it cannot be deleted.
+	// Output only. False once the scorecard has evaluations: types and items are frozen (only group names and
+	// criterion descriptions can change) and the scorecard cannot be deleted.
 	Editable bool `protobuf:"varint,11,opt,name=editable,proto3" json:"editable,omitempty"`
 	// At least one on write.
 	Types         []InteractionType `protobuf:"varint,12,rep,packed,name=types,proto3,enum=webitel.audit.v1.InteractionType" json:"types,omitempty"`
@@ -370,11 +371,7 @@ type Criterion struct {
 	Id          string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Text        string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// Ignored for Yes: a Yes criterion is never required.
-	Required bool `protobuf:"varint,4,opt,name=required,proto3" json:"required,omitempty"`
-	AllowNa  bool `protobuf:"varint,5,opt,name=allow_na,json=allowNa,proto3" json:"allow_na,omitempty"`
-	// 1.00 to 10.00, at most two decimals; always sent, saved as 1 for Yes.
-	Weight float64 `protobuf:"fixed64,6,opt,name=weight,proto3" json:"weight,omitempty"`
+	AllowNa     bool   `protobuf:"varint,4,opt,name=allow_na,json=allowNa,proto3" json:"allow_na,omitempty"`
 	// Types that are valid to be assigned to Kind:
 	//
 	//	*Criterion_Score
@@ -436,25 +433,11 @@ func (x *Criterion) GetDescription() string {
 	return ""
 }
 
-func (x *Criterion) GetRequired() bool {
-	if x != nil {
-		return x.Required
-	}
-	return false
-}
-
 func (x *Criterion) GetAllowNa() bool {
 	if x != nil {
 		return x.AllowNa
 	}
 	return false
-}
-
-func (x *Criterion) GetWeight() float64 {
-	if x != nil {
-		return x.Weight
-	}
-	return 0
 }
 
 func (x *Criterion) GetKind() isCriterion_Kind {
@@ -519,8 +502,11 @@ type Score struct {
 	Scale *ScoreRange `protobuf:"bytes,1,opt,name=scale,proto3" json:"scale,omitempty"`
 	// Comment is required when the score is at or below this value; unset = comment is optional.
 	CommentThreshold *int32 `protobuf:"varint,2,opt,name=comment_threshold,json=commentThreshold,proto3,oneof" json:"comment_threshold,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	Required         bool   `protobuf:"varint,3,opt,name=required,proto3" json:"required,omitempty"`
+	// 1.00 to 10.00, at most two decimals.
+	Weight        float64 `protobuf:"fixed64,4,opt,name=weight,proto3" json:"weight,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Score) Reset() {
@@ -563,6 +549,20 @@ func (x *Score) GetScale() *ScoreRange {
 func (x *Score) GetCommentThreshold() int32 {
 	if x != nil && x.CommentThreshold != nil {
 		return *x.CommentThreshold
+	}
+	return 0
+}
+
+func (x *Score) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *Score) GetWeight() float64 {
+	if x != nil {
+		return x.Weight
 	}
 	return 0
 }
@@ -624,7 +624,10 @@ func (x *ScoreRange) GetLast() int32 {
 type Choice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 1 to 50 options, in display order.
-	Options       []*Option `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	Options  []*Option `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	Required bool      `protobuf:"varint,2,opt,name=required,proto3" json:"required,omitempty"`
+	// 1.00 to 10.00, at most two decimals.
+	Weight        float64 `protobuf:"fixed64,3,opt,name=weight,proto3" json:"weight,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -664,6 +667,20 @@ func (x *Choice) GetOptions() []*Option {
 		return x.Options
 	}
 	return nil
+}
+
+func (x *Choice) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *Choice) GetWeight() float64 {
+	if x != nil {
+		return x.Weight
+	}
+	return 0
 }
 
 type Option struct {
@@ -737,10 +754,11 @@ func (x *Option) GetCommentRequired() bool {
 	return false
 }
 
+// A Yes criterion is never required and has no weight.
 type Yes struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Critical bool                   `protobuf:"varint,1,opt,name=critical,proto3" json:"critical,omitempty"`
-	// Always true when critical is set.
+	// Required when critical is set.
 	CommentRequired bool `protobuf:"varint,2,opt,name=comment_required,json=commentRequired,proto3" json:"comment_required,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
@@ -1161,9 +1179,10 @@ type SearchScorecardsRequest struct {
 	// Case-insensitive match of the whole scorecard name or criterion text; "*" matches any characters.
 	Q string `protobuf:"bytes,3,opt,name=q,proto3" json:"q,omitempty"`
 	// Comma-separated: id, name, description, enabled, editable, created_at, updated_at; "-" prefix for descending.
-	// Empty sorts by -created_at.
+	// Empty sorts by -created_at; with user_id set, empty puts the forms of the user's teams first, then sorts by name.
 	Sort string `protobuf:"bytes,4,opt,name=sort,proto3" json:"sort,omitempty"`
-	// "teams" and "items" are returned only when listed; empty returns all except items.
+	// Empty returns every field except items. Otherwise scalar fields always come back, teams and items only when
+	// listed; with items, size is at most 50.
 	Fields   []string `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
 	Ids      []int64  `protobuf:"varint,6,rep,packed,name=ids,proto3" json:"ids,omitempty"`
 	TeamIds  []int64  `protobuf:"varint,7,rep,packed,name=team_ids,json=teamIds,proto3" json:"team_ids,omitempty"`
@@ -1367,33 +1386,35 @@ const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
 	"\x04name\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x04name\x127\n" +
-	"\bcriteria\x18\x03 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\"\xfb\x02\n" +
+	"\bcriteria\x18\x03 \x03(\v2\x1b.webitel.audit.v1.CriterionR\bcriteria\"\xae\x02\n" +
 	"\tCriterion\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
 	"\x04text\x18\x02 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\xd0\x0fR\x04text\x12*\n" +
-	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x90NR\vdescription\x12\x1a\n" +
-	"\brequired\x18\x04 \x01(\bR\brequired\x12\x19\n" +
-	"\ballow_na\x18\x05 \x01(\bR\aallowNa\x12/\n" +
-	"\x06weight\x18\x06 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00$@)\x00\x00\x00\x00\x00\x00\xf0?R\x06weight\x12/\n" +
+	"\vdescription\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x90NR\vdescription\x12\x19\n" +
+	"\ballow_na\x18\x04 \x01(\bR\aallowNa\x12/\n" +
 	"\x05score\x18\n" +
 	" \x01(\v2\x17.webitel.audit.v1.ScoreH\x00R\x05score\x122\n" +
 	"\x06choice\x18\v \x01(\v2\x18.webitel.audit.v1.ChoiceH\x00R\x06choice\x12)\n" +
 	"\x03yes\x18\f \x01(\v2\x15.webitel.audit.v1.YesH\x00R\x03yesB\r\n" +
-	"\x04kind\x12\x05\xbaH\x02\b\x01\"\xd5\x02\n" +
+	"\x04kind\x12\x05\xbaH\x02\b\x01\"\xa2\x03\n" +
 	"\x05Score\x12:\n" +
 	"\x05scale\x18\x01 \x01(\v2\x1c.webitel.audit.v1.ScoreRangeB\x06\xbaH\x03\xc8\x01\x01R\x05scale\x120\n" +
-	"\x11comment_threshold\x18\x02 \x01(\x05H\x00R\x10commentThreshold\x88\x01\x01:\xc7\x01\xbaH\xc3\x01\x1a\xc0\x01\n" +
+	"\x11comment_threshold\x18\x02 \x01(\x05H\x00R\x10commentThreshold\x88\x01\x01\x12\x1a\n" +
+	"\brequired\x18\x03 \x01(\bR\brequired\x12/\n" +
+	"\x06weight\x18\x04 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00$@)\x00\x00\x00\x00\x00\x00\xf0?R\x06weight:\xc7\x01\xbaH\xc3\x01\x1a\xc0\x01\n" +
 	"\x17score.comment_threshold\x12*comment_threshold must be within the scale\x1ay!has(this.comment_threshold) || (this.comment_threshold >= this.scale.first && this.comment_threshold <= this.scale.last)B\x14\n" +
 	"\x12_comment_threshold\"\xad\x01\n" +
 	"\n" +
 	"ScoreRange\x12(\n" +
 	"\x05first\x18\x01 \x01(\x05B\x12\xbaH\x0f\x1a\r\x18\x0f(\xf1\xff\xff\xff\xff\xff\xff\xff\xff\x01R\x05first\x12\x1d\n" +
 	"\x04last\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x0f(\x00R\x04last:V\xbaHS\x1aQ\n" +
-	"\x11score_range.order\x12#first must not be greater than last\x1a\x17this.first <= this.last\"\xc0\x01\n" +
+	"\x11score_range.order\x12#first must not be greater than last\x1a\x17this.first <= this.last\"\x8d\x02\n" +
 	"\x06Choice\x12>\n" +
 	"\aoptions\x18\x01 \x03(\v2\x18.webitel.audit.v1.OptionB\n" +
-	"\xbaH\a\x92\x01\x04\b\x01\x102R\aoptions:v\xbaHs\x1aq\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x102R\aoptions\x12\x1a\n" +
+	"\brequired\x18\x02 \x01(\bR\brequired\x12/\n" +
+	"\x06weight\x18\x03 \x01(\x01B\x17\xbaH\x14\x12\x12\x19\x00\x00\x00\x00\x00\x00$@)\x00\x00\x00\x00\x00\x00\xf0?R\x06weight:v\xbaHs\x1aq\n" +
 	"\x1achoice.non_negative_option\x12+at least one option score must be 0 or more\x1a&this.options.exists(o, o.score >= 0.0)\"\x97\x01\n" +
 	"\x06Option\x12\x1b\n" +
 	"\x02id\x18\x01 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x02id\x12\x1e\n" +
@@ -1402,10 +1423,11 @@ const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\x05score\x18\x03 \x01(\x02B\x0f\xbaH\f\n" +
 	"\n" +
 	"\x1d\x00\x00pA-\x00\x00p\xc1R\x05score\x12)\n" +
-	"\x10comment_required\x18\x04 \x01(\bR\x0fcommentRequired\"L\n" +
+	"\x10comment_required\x18\x04 \x01(\bR\x0fcommentRequired\"\xc9\x01\n" +
 	"\x03Yes\x12\x1a\n" +
 	"\bcritical\x18\x01 \x01(\bR\bcritical\x12)\n" +
-	"\x10comment_required\x18\x02 \x01(\bR\x0fcommentRequired\"[\n" +
+	"\x10comment_required\x18\x02 \x01(\bR\x0fcommentRequired:{\xbaHx\x1av\n" +
+	"\x14yes.critical_comment\x125comment_required must be set for a critical criterion\x1a'!this.critical || this.comment_required\"[\n" +
 	"\x16CreateScorecardRequest\x12A\n" +
 	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\"/\n" +
 	"\x14ReadScorecardRequest\x12\x17\n" +

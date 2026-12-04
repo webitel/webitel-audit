@@ -3,13 +3,11 @@ version: v2
 managed:
   enabled: true
   override:
-    # `general` (Lookup) is generated next to the audit code, as webitel-kb does.
     - file_option: go_package
       value: github.com/webitel/webitel-audit/gen/go/audit/v1;auditv1
       path: general.proto
 
 plugins:
-  # module=: the file is webitel/audit/v1/scorecard.proto, the output goes by go_package to gen/go/audit/v1.
   - remote: buf.build/protocolbuffers/go
     out: .
     opt: module=github.com/webitel/webitel-audit
@@ -23,9 +21,6 @@ plugins:
     out: gen/go/audit/v1
 
 inputs:
-  # general.proto as its own input instead of include_imports, which would also generate the other imports
-  # (protovalidate, googleapis) outside this module. It goes first: protoc-gen-go-webitel writes options.go for
-  # every input, and the last input (audit) must win.
   - module: buf.build/webitel/general:c31a1c19116b46309938a69d6aa2db5b
   - git_repo: "https://github.com/webitel/protos"
     branch: "main"

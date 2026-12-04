@@ -2,6 +2,7 @@ package model
 
 import (
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func validScorecard() *Scorecard {
 				{Type: CriterionTypeScore, Text: "Greeted the customer", Required: true, Min: -2, Max: 5, Weight: 1},
 			}}},
 			{Criterion: &Criterion{Type: CriterionTypeChoice, Text: "Tone", Weight: 1, Options: []Option{{Name: "Bad", Score: -1}, {Name: "Good", Score: 2.5}}}},
-			{Criterion: &Criterion{Type: CriterionTypeYes, Text: "Rude words", Critical: true}},
+			{Criterion: &Criterion{Type: CriterionTypeYes, Text: "Rude words", Critical: true, CommentRequired: true}},
 		},
 	}
 }
@@ -65,7 +66,7 @@ func TestScorecardNormalizeKeepsZeroWeight(t *testing.T) {
 	crit(s, 0).Weight = 0
 	s.Normalize()
 
-	// Weight 0 is no longer read as 1 (protos review of the scorecard API: weight is required 1..10).
+	// Weight 0 is not read as 1: weight is required 1..10.
 	assert.Zero(t, crit(s, 0).Weight)
 	require.Error(t, s.Validate())
 }
@@ -104,6 +105,16 @@ func TestScorecardCloneIsDeep(t *testing.T) {
 	assert.Equal(t, "Rude words", crit(s, 2).Text)
 }
 
+// The store compares a clone with the mutated form to skip unchanged items, so nil must stay nil.
+func TestScorecardCloneKeepsNil(t *testing.T) {
+	s := validScorecard()
+	s.Items = append(s.Items, Item{Group: &Group{Name: "Empty"}})
+	assert.True(t, reflect.DeepEqual(*s, s.Clone()))
+
+	empty := &Scorecard{Name: "No items"}
+	assert.True(t, reflect.DeepEqual(*empty, empty.Clone()))
+}
+
 func TestScorecardNormalizeYesWeight(t *testing.T) {
 	s := validScorecard()
 	crit(s, 1).Weight = 3
@@ -114,13 +125,12 @@ func TestScorecardNormalizeYesWeight(t *testing.T) {
 	assert.InDelta(t, 1.0, crit(s, 2).Weight, 0, `Say "Yes" weight is reset to 1`)
 }
 
-func TestScorecardNormalizeCriticalYesNeedsComment(t *testing.T) {
+func TestScorecardNormalizeKeepsCriticalWithoutComment(t *testing.T) {
 	s := validScorecard()
-	crit(s, 2).Critical = true
 	crit(s, 2).CommentRequired = false
 	s.Normalize()
 
-	assert.True(t, crit(s, 2).CommentRequired, "a critical violation always requires a comment")
+	assert.False(t, crit(s, 2).CommentRequired, "not forced: Validate refuses it")
 }
 
 func TestScorecardValidate(t *testing.T) {
@@ -130,7 +140,7 @@ func TestScorecardValidate(t *testing.T) {
 		wantID string // empty: valid
 	}{
 		{"valid", func(*Scorecard) {}, ""},
-		// Engine AuditForm.IsValid: name 3..256 characters, description up to 516.
+		// Name 3..256 characters, description up to 516, as in the engine.
 		{"name too short", func(s *Scorecard) { s.Name = "ab" }, "audit.scorecard.name"},
 		{"name counted in characters", func(s *Scorecard) { s.Name = strings.Repeat("ї", 256) }, ""},
 		{"name too long", func(s *Scorecard) { s.Name = strings.Repeat("a", 257) }, "audit.scorecard.name"},
@@ -177,6 +187,13 @@ func TestScorecardValidate(t *testing.T) {
 		{"weight 0", func(s *Scorecard) { crit(s, 0).Weight = 0 }, "audit.scorecard.criterion.weight"},
 		{"weight 1", func(s *Scorecard) { crit(s, 0).Weight = 1 }, ""},
 		{"weight 10", func(s *Scorecard) { crit(s, 0).Weight = 10 }, ""},
+		{"choice weight 0", func(s *Scorecard) { crit(s, 1).Weight = 0 }, "audit.scorecard.criterion.weight"},
+		{"choice weight 10.01", func(s *Scorecard) { crit(s, 1).Weight = 10.01 }, "audit.scorecard.criterion.weight"},
+		{"yes without weight", func(s *Scorecard) { crit(s, 2).Weight = 0 }, ""},
+		{"critical yes without comment", func(s *Scorecard) {
+			crit(s, 2).CommentRequired = false
+		}, "audit.scorecard.criterion.comment_required"},
+		{"yes comment without critical", func(s *Scorecard) { crit(s, 2).Critical = false }, ""},
 		// Limits of the model, no spec rule: see MaxCriteria and the other constants.
 		{"too many criteria", func(s *Scorecard) {
 			// Grouped criteria count too.
