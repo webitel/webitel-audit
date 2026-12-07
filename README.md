@@ -46,3 +46,13 @@ go test ./...
 ```
 
 Mocks are generated with MockGen into `gen/mocks`.
+
+## Generated API code (`gen/go/audit/v1`)
+
+```sh
+buf generate --template buf.gen.yaml
+```
+
+The proto is `webitel/audit/v1/scorecard.proto` in the `audit` module of `webitel/protos` (buf v2). To generate from a
+local copy, replace the `git_repo` input of the template with `directory: /path/to/protos/audit`; passing the
+directory on the command line replaces both inputs and leaves `general.pb.go` as it is.
