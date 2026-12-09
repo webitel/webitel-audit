@@ -1,6 +1,7 @@
 package model
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -464,36 +465,63 @@ func invalid(reason, msg string) error {
 	return errors.InvalidArgument(msg, errors.WithID("audit.scorecard."+reason))
 }
 
-// structure is the part of a form StructureEqual compares, in display order: the tree of Scorecard.Items without
-// the descriptive texts (group names, criterion descriptions).
-type structure struct {
-	Items []structureItem `json:"items"`
+// snapshot is the canonical JSON of the form items, in display order, in the shape of Scorecard.items in the API: a
+// criterion carries exactly one of score, choice and yes. It is stored as the content of a rating snapshot;
+// StructureEqual compares it without the descriptive texts (group names, criterion descriptions).
+type snapshot struct {
+	Items []snapshotItem `json:"items"`
 }
 
-// structureItem holds exactly one of criterion and group.
-type structureItem struct {
-	Criterion *structureCriterion `json:"criterion,omitempty"`
-	Group     *structureGroup     `json:"group,omitempty"`
+type snapshotItem struct {
+	Criterion *snapshotCriterion `json:"criterion,omitempty"`
+	Group     *snapshotGroup     `json:"group,omitempty"`
 }
 
-type structureGroup struct {
-	ID       uuid.UUID            `json:"id"`
-	Criteria []structureCriterion `json:"criteria"`
+type snapshotGroup struct {
+	ID       uuid.UUID           `json:"id"`
+	Name     string              `json:"name"`
+	Criteria []snapshotCriterion `json:"criteria"`
 }
 
-type structureCriterion struct {
-	ID               uuid.UUID     `json:"id"`
-	Type             CriterionType `json:"type"`
-	Text             string        `json:"text"`
-	Required         bool          `json:"required"`
-	Critical         bool          `json:"critical"`
-	AllowNA          bool          `json:"allow_na"`
-	Min              int16         `json:"min"`
-	Max              int16         `json:"max"`
-	Weight           float64       `json:"weight"`
-	CommentRequired  bool          `json:"comment_required"`
-	CommentThreshold *int16        `json:"comment_threshold"`
-	Options          []Option      `json:"options"`
+type snapshotCriterion struct {
+	ID          uuid.UUID       `json:"id"`
+	Text        string          `json:"text"`
+	Description string          `json:"description"`
+	AllowNA     bool            `json:"allow_na"`
+	Score       *snapshotScore  `json:"score,omitempty"`
+	Choice      *snapshotChoice `json:"choice,omitempty"`
+	Yes         *snapshotYes    `json:"yes,omitempty"`
+}
+
+type snapshotScore struct {
+	Scale snapshotScale `json:"scale"`
+	// A threshold makes the comment required, as in the API.
+	CommentThreshold *int16  `json:"comment_threshold,omitempty"`
+	Required         bool    `json:"required"`
+	Weight           float64 `json:"weight"`
+}
+
+type snapshotScale struct {
+	First int16 `json:"first"`
+	Last  int16 `json:"last"`
+}
+
+type snapshotChoice struct {
+	Options  []snapshotOption `json:"options"`
+	Required bool             `json:"required"`
+	Weight   float64          `json:"weight"`
+}
+
+type snapshotOption struct {
+	ID              uuid.UUID `json:"id"`
+	Name            string    `json:"name"`
+	Score           float32   `json:"score"`
+	CommentRequired bool      `json:"comment_required"`
+}
+
+type snapshotYes struct {
+	Critical        bool `json:"critical"`
+	CommentRequired bool `json:"comment_required"`
 }
 
 // StructureEqual reports whether next keeps the structure of s: a form with evaluations can change only its
@@ -503,26 +531,40 @@ func (s *Scorecard) StructureEqual(next *Scorecard) bool {
 		return false
 	}
 
-	return string(s.structure()) == string(next.structure())
+	return string(s.content(false)) == string(next.content(false))
 }
 
-// structure is the canonical JSON of the form structure.
-func (s *Scorecard) structure() []byte {
-	out := structure{Items: make([]structureItem, 0, len(s.Items))}
+func (s *Scorecard) SnapshotContent() []byte {
+	return s.content(true)
+}
+
+// ContentHash is the sha256 of SnapshotContent: one snapshot is stored per distinct content of a scorecard.
+func (s *Scorecard) ContentHash() []byte {
+	sum := sha256.Sum256(s.SnapshotContent())
+
+	return sum[:]
+}
+
+// content is the canonical JSON of the items; full adds the descriptive texts that StructureEqual ignores.
+func (s *Scorecard) content(full bool) []byte {
+	out := snapshot{Items: make([]snapshotItem, 0, len(s.Items))}
 
 	for _, it := range s.Items {
-		var si structureItem
+		var si snapshotItem
 
 		if it.Criterion != nil {
-			sc := it.Criterion.structure()
+			sc := it.Criterion.snapshot(full)
 			si.Criterion = &sc
 		}
 
 		if g := it.Group; g != nil {
-			sg := structureGroup{ID: g.ID, Criteria: make([]structureCriterion, 0, len(g.Criteria))}
+			sg := snapshotGroup{ID: g.ID, Criteria: make([]snapshotCriterion, 0, len(g.Criteria))}
+			if full {
+				sg.Name = g.Name
+			}
 
 			for i := range g.Criteria {
-				sg.Criteria = append(sg.Criteria, g.Criteria[i].structure())
+				sg.Criteria = append(sg.Criteria, g.Criteria[i].snapshot(full))
 			}
 
 			si.Group = &sg
@@ -537,15 +579,86 @@ func (s *Scorecard) structure() []byte {
 	return b
 }
 
-func (c *Criterion) structure() structureCriterion {
-	return structureCriterion{
-		ID: c.ID, Type: c.Type, Text: c.Text,
-		Required: c.Required, Critical: c.Critical, AllowNA: c.AllowNA,
-		Min: c.Min, Max: c.Max, Weight: c.Weight,
-		CommentRequired: c.CommentRequired, CommentThreshold: c.CommentThreshold,
-		// Never nil: no options and an empty list are the same structure.
-		Options: append(make([]Option, 0, len(c.Options)), c.Options...),
+func (c *Criterion) snapshot(full bool) snapshotCriterion {
+	out := snapshotCriterion{ID: c.ID, Text: c.Text, AllowNA: c.AllowNA}
+	if full {
+		out.Description = c.Description
 	}
+
+	switch c.Type {
+	case CriterionTypeScore:
+		out.Score = &snapshotScore{
+			Scale: snapshotScale{First: c.Min, Last: c.Max}, CommentThreshold: c.CommentThreshold,
+			Required: c.Required, Weight: c.Weight,
+		}
+	case CriterionTypeChoice:
+		// Never nil: no options and an empty list are the same structure.
+		out.Choice = &snapshotChoice{Options: make([]snapshotOption, 0, len(c.Options)), Required: c.Required, Weight: c.Weight}
+		for _, o := range c.Options {
+			out.Choice.Options = append(out.Choice.Options, snapshotOption(o))
+		}
+	case CriterionTypeYes:
+		out.Yes = &snapshotYes{Critical: c.Critical, CommentRequired: c.CommentRequired}
+	}
+
+	return out
+}
+
+// ScorecardFromSnapshot restores the items of a form from SnapshotContent; the form header stays empty.
+func ScorecardFromSnapshot(content []byte) (*Scorecard, error) {
+	var in snapshot
+	if err := json.Unmarshal(content, &in); err != nil {
+		return nil, errors.Internal("invalid scorecard snapshot", errors.WithCause(err))
+	}
+
+	out := &Scorecard{Items: make([]Item, 0, len(in.Items))}
+
+	for _, it := range in.Items {
+		var item Item
+
+		if it.Criterion != nil {
+			c := it.Criterion.criterion()
+			item.Criterion = &c
+		}
+
+		if g := it.Group; g != nil {
+			item.Group = &Group{ID: g.ID, Name: g.Name, Criteria: make([]Criterion, 0, len(g.Criteria))}
+
+			for i := range g.Criteria {
+				item.Group.Criteria = append(item.Group.Criteria, g.Criteria[i].criterion())
+			}
+		}
+
+		out.Items = append(out.Items, item)
+	}
+
+	return out, nil
+}
+
+func (c *snapshotCriterion) criterion() Criterion {
+	out := Criterion{ID: c.ID, Text: c.Text, Description: c.Description, AllowNA: c.AllowNA}
+
+	switch {
+	case c.Score != nil:
+		out.Type = CriterionTypeScore
+		out.Min, out.Max = c.Score.Scale.First, c.Score.Scale.Last
+		out.Required, out.Weight = c.Score.Required, c.Score.Weight
+		out.CommentRequired, out.CommentThreshold = c.Score.CommentThreshold != nil, c.Score.CommentThreshold
+	case c.Choice != nil:
+		out.Type = CriterionTypeChoice
+		out.Required, out.Weight = c.Choice.Required, c.Choice.Weight
+
+		for _, o := range c.Choice.Options {
+			out.Options = append(out.Options, Option(o))
+		}
+	case c.Yes != nil:
+		// Yes is never required and counts with weight 1, as Normalize sets it.
+		out.Type = CriterionTypeYes
+		out.Weight = 1
+		out.Critical, out.CommentRequired = c.Yes.Critical, c.Yes.CommentRequired
+	}
+
+	return out
 }
 
 // Lookup is a reference to another entity, carrying just enough to display it.
