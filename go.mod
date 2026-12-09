@@ -11,6 +11,7 @@ require (
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.4
 	github.com/jackc/pgx/v5 v5.10.0
 	github.com/pressly/goose/v3 v3.27.3
+	github.com/rabbitmq/amqp091-go v1.13.0
 	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
@@ -22,8 +23,10 @@ require (
 	github.com/webitel/webitel-go-kit/infra/discovery/fx v0.1.0
 	github.com/webitel/webitel-go-kit/infra/health v0.3.0
 	github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0
+	github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb
 	github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99
 	github.com/webitel/webitel-go-kit/infra/pgw v0.1.0
+	github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.3.0
 	github.com/webitel/webitel-go-kit/infra/transport v0.1.1
 	github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/errors v0.1.0
