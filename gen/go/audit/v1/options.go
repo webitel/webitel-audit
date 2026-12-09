@@ -91,4 +91,67 @@ var WebitelAPI = WebitelServicesInfo{
 			},
 		},
 	},
+	"RatingService": WebitelServices{
+		ObjClass: "rating",
+		AdditionalLicenses: []string{
+			"QUALITY_AUDITOR",
+		},
+		WebitelMethods: map[string]WebitelMethod{
+			"CreateRating": WebitelMethod{
+				Access: 0,
+				Input:  "CreateRatingRequest",
+				Output: "CreateRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings",
+						Method: "POST",
+					},
+				},
+			},
+			"SearchRatings": WebitelMethod{
+				Access: 1,
+				Input:  "SearchRatingsRequest",
+				Output: "SearchRatingsResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings",
+						Method: "GET",
+					},
+				},
+			},
+			"ReadRating": WebitelMethod{
+				Access: 1,
+				Input:  "ReadRatingRequest",
+				Output: "ReadRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
+						Method: "GET",
+					},
+				},
+			},
+			"UpdateRating": WebitelMethod{
+				Access: 2,
+				Input:  "UpdateRatingRequest",
+				Output: "UpdateRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
+						Method: "PATCH",
+					},
+				},
+			},
+			"DeleteRating": WebitelMethod{
+				Access: 3,
+				Input:  "DeleteRatingRequest",
+				Output: "DeleteRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
+						Method: "DELETE",
+					},
+				},
+			},
+		},
+	},
 }

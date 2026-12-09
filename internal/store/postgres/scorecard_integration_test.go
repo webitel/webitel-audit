@@ -40,13 +40,28 @@ const bootstrapSQL = `
 CREATE SCHEMA IF NOT EXISTS directory;
 CREATE SCHEMA IF NOT EXISTS call_center;
 CREATE TABLE IF NOT EXISTS directory.wbt_domain (dc bigint PRIMARY KEY, name text);
-CREATE TABLE IF NOT EXISTS directory.wbt_auth (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, UNIQUE (id, dc));
-CREATE TABLE IF NOT EXISTS directory.wbt_user (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, username text);
+CREATE TABLE IF NOT EXISTS directory.wbt_auth (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, can_login boolean NOT NULL DEFAULT false, UNIQUE (id, dc));
+CREATE TABLE IF NOT EXISTS directory.wbt_user (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, username text, deleted_at timestamptz);
 CREATE TABLE IF NOT EXISTS directory.wbt_class (id bigint PRIMARY KEY, dc bigint NOT NULL, name text NOT NULL);
 CREATE TABLE IF NOT EXISTS directory.wbt_default_acl (object bigint, grantor bigint, subject bigint, access smallint);
 CREATE TABLE IF NOT EXISTS directory.wbt_auth_member (member_id bigint, role_id bigint);
 CREATE TABLE IF NOT EXISTS call_center.cc_team (id bigint PRIMARY KEY, domain_id bigint NOT NULL, name varchar NOT NULL);
 CREATE TABLE IF NOT EXISTS call_center.cc_agent (user_id bigint, team_id bigint, domain_id bigint);
+CREATE TABLE IF NOT EXISTS call_center.cc_queue (id bigint PRIMARY KEY, type smallint);
+CREATE TABLE IF NOT EXISTS call_center.cc_calls_history (id uuid PRIMARY KEY, domain_id bigint NOT NULL, user_id bigint, queue_id bigint, bridged_id uuid, parent_id uuid, created_at timestamptz);
+-- Stand-ins for the call_center functions: the root is the parent call (or the call itself), every leg with an agent is evaluable.
+CREATE OR REPLACE FUNCTION call_center.cc_call_root(_id uuid, _created_at timestamptz DEFAULT NULL)
+    RETURNS TABLE (id uuid, created_at timestamptz) LANGUAGE sql STABLE AS $$
+    SELECT r.id, r.created_at FROM call_center.cc_calls_history c
+        JOIN call_center.cc_calls_history r ON r.id = coalesce(c.parent_id, c.id) WHERE c.id = _id $$;
+CREATE OR REPLACE FUNCTION call_center.cc_call_evaluation_agents(_root_id uuid, _root_created_at timestamptz DEFAULT NULL)
+    RETURNS TABLE (call_id uuid, user_id bigint, bridged_at timestamptz, pos bigint) LANGUAGE sql STABLE AS $$
+    SELECT c.id, c.user_id, c.created_at, row_number() OVER (ORDER BY c.created_at) FROM call_center.cc_calls_history c
+    WHERE (c.id = _root_id OR c.parent_id = _root_id) AND c.user_id IS NOT NULL $$;
+CREATE SCHEMA IF NOT EXISTS im_contact;
+CREATE TABLE IF NOT EXISTS im_contact.contact (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), domain_id bigint NOT NULL, issuer_id text NOT NULL, subject_id text NOT NULL);
+CREATE SCHEMA IF NOT EXISTS im_thread;
+CREATE TABLE IF NOT EXISTS im_thread.thread_dialog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), domain_id bigint NOT NULL, thread_id uuid NOT NULL, member_id uuid NOT NULL, is_bot boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), deleted_at timestamptz);
 `
 
 var testPM *pgw.PoolManager

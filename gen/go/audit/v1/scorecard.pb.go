@@ -754,7 +754,6 @@ func (x *Option) GetCommentRequired() bool {
 	return false
 }
 
-// A Yes criterion is never required and has no weight.
 type Yes struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Critical bool                   `protobuf:"varint,1,opt,name=critical,proto3" json:"critical,omitempty"`
@@ -1179,7 +1178,7 @@ type SearchScorecardsRequest struct {
 	// Case-insensitive match of the whole scorecard name or criterion text; "*" matches any characters.
 	Q string `protobuf:"bytes,3,opt,name=q,proto3" json:"q,omitempty"`
 	// Comma-separated: id, name, description, enabled, editable, created_at, updated_at; "-" prefix for descending.
-	// Empty sorts by -created_at; with user_id set, empty puts the forms of the user's teams first, then sorts by name.
+	// Empty sorts by -created_at.
 	Sort string `protobuf:"bytes,4,opt,name=sort,proto3" json:"sort,omitempty"`
 	// Empty returns every field except items. Otherwise scalar fields always come back, teams and items only when
 	// listed; with items, size is at most 50.

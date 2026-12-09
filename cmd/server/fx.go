@@ -14,6 +14,7 @@ import (
 	"github.com/webitel/webitel-audit/config"
 	auditv1 "github.com/webitel/webitel-audit/gen/go/audit/v1"
 	grpcserver "github.com/webitel/webitel-audit/infra/server/grpc"
+	"github.com/webitel/webitel-audit/internal/changelog"
 	grpchandler "github.com/webitel/webitel-audit/internal/handler/grpc"
 	"github.com/webitel/webitel-audit/internal/model"
 	"github.com/webitel/webitel-audit/internal/service"
@@ -43,6 +44,7 @@ func options(cfg *config.Config) fx.Option {
 		healthfx.Module(healthfx.Config{HTTPAddr: cfg.Health.Addr}),
 
 		postgres.Module,
+		changelog.Module,
 		service.Module,
 
 		serving(cfg),

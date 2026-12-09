@@ -17,7 +17,9 @@ type Config struct {
 	Log      appconfig.Log      `mapstructure:"log"`
 	Postgres appconfig.Postgres `mapstructure:"postgres"`
 	Consul   appconfig.Consul   `mapstructure:"consul"`
-	Health   HealthConfig       `mapstructure:"health"`
+	// Pubsub is the message broker of the change log; an empty URL turns the change log off.
+	Pubsub appconfig.Pubsub `mapstructure:"pubsub"`
+	Health HealthConfig     `mapstructure:"health"`
 }
 
 type ServiceConfig struct {
@@ -35,7 +37,7 @@ type HealthConfig struct {
 
 // LoadServerConfig loads the full configuration required by the server command.
 func LoadServerConfig() (*Config, error) {
-	loader := appconfig.NewLoader(appconfig.Sections{Log: true, Postgres: true, Consul: true})
+	loader := appconfig.NewLoader(appconfig.Sections{Log: true, Postgres: true, Consul: true, Pubsub: true})
 	loader.RegisterFlags(pflag.CommandLine)
 	registerServiceFlags()
 	pflag.Parse()

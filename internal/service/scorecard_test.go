@@ -49,14 +49,20 @@ func (fakeMethodStream) SetTrailer(metadata.MD) error { return nil }
 func callCtx(t *testing.T, method string, super bool) context.Context {
 	t.Helper()
 
+	return classCtx(t, "cc_audit_form", method, super)
+}
+
+func classCtx(t *testing.T, class, method string, super bool) context.Context {
+	t.Helper()
+
 	info := &authpb.Userinfo{
 		Dc: testDomain, UserId: testUser,
 		Roles:   []*authpb.ObjectId{{Id: testRole}},
 		License: []*authpb.LicenseUser{{Prod: "QUALITY_AUDITOR"}},
-		Scope:   []*authpb.Objclass{{Class: "cc_audit_form", Rbac: true}},
+		Scope:   []*authpb.Objclass{{Class: class, Rbac: true}},
 	}
 	if super {
-		info.Permissions = []*authpb.Permission{{Id: "read"}, {Id: "write"}, {Id: "delete"}}
+		info.Permissions = []*authpb.Permission{{Id: "add"}, {Id: "read"}, {Id: "write"}, {Id: "delete"}}
 	}
 
 	client := auth.New(fakeUserInfo{info}, auth.WithCacheTTL(0))

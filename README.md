@@ -29,6 +29,7 @@ validated on start; an invalid one stops the service.
 | `LOG_CONSOLE` | `true` | write logs to stdout |
 | `LOG_FILE` | | write logs to a file |
 | `LOG_OTEL` | `false` | add the OpenTelemetry log bridge |
+| `PUBSUB_URL` | not set | RabbitMQ URL of the change log of call ratings (`amqp://user:pass@host/`); unset turns the change log off with a warning |
 | `POSTGRES_DSN` | not set | PostgreSQL connection string, required by `server` and `migrate` |
 | `POSTGRES_MAX_OPEN_CONNS` | `0` | max connections of the server pool; `0` keeps the pgx default |
 
@@ -53,6 +54,6 @@ Mocks are generated with MockGen into `gen/mocks`.
 buf generate --template buf.gen.yaml
 ```
 
-The proto is `webitel/audit/v1/scorecard.proto` in the `audit` module of `webitel/protos` (buf v2). To generate from a
+The protos are `webitel/audit/v1/scorecard.proto` and `rating.proto` in the `audit` module of `webitel/protos` (buf v2). To generate from a
 local copy, replace the `git_repo` input of the template with `directory: /path/to/protos/audit`; passing the
 directory on the command line replaces both inputs and leaves `general.pb.go` as it is.

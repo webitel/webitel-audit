@@ -309,6 +309,8 @@ github.com/prometheus/procfs v0.0.2/go.mod h1:TjEm7ze935MbeOT/UhFTIMYKhuLP4wbCsT
 github.com/prometheus/procfs v0.0.8/go.mod h1:7Qr8sr6344vo1JqZ6HhLceV9o3AJ1Ff+GxbHq6oeK9A=
 github.com/prometheus/procfs v0.22.0 h1:6q9+/JL9IKAPbCmBrv9n5O5Ty3NKnciV5X7YGw0oics=
 github.com/prometheus/procfs v0.22.0/go.mod h1:CvmFr/GVhIjIvWJZW3tgkODBQMRIf0EyWMQLHCHab58=
+github.com/rabbitmq/amqp091-go v1.13.0 h1:L8NA1WtF76C6KA3LAoufjfLgbist/If1UQYcsOjtxXA=
+github.com/rabbitmq/amqp091-go v1.13.0/go.mod h1:Hy4jKW5kQART1u+JkDTF9YYOQUHXqMuhrgxOEeS7G4o=
 github.com/redis/go-redis/v9 v9.18.0 h1:pMkxYPkEbMPwRdenAzUNyFNrDgHx9U+DrBabWNfSRQs=
 github.com/redis/go-redis/v9 v9.18.0/go.mod h1:k3ufPphLU5YXwNTUcCRXGxUoF1fqxnhFQmscfkCoDA0=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=
@@ -378,10 +380,14 @@ github.com/webitel/webitel-go-kit/infra/health v0.3.0 h1:CkmPHLHAFjWYgMtsjPY2Yig
 github.com/webitel/webitel-go-kit/infra/health v0.3.0/go.mod h1:qumOZfpiFfBSIxGd3CMiEyiNKY4xNaVpUh6nlnTgoPk=
 github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0 h1:uOUsvzomDYzrutVe1GJKWgCIfb0M3ddzaA9rd0cvCdk=
 github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0/go.mod h1:13ea4gkmeS6xAOqHotMxkKorBfTEPAWPx7kWxGsQaJ0=
+github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb h1:wEuIpulcKLkM57j31eCXnB0ZejoBS428/f5/HPTaI9k=
+github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb/go.mod h1:yxlOlLlcLKAYumTnxUPxZa0dYZFYtAcsbJMihtAWdIY=
 github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99 h1:WlBJTlHfPzTL1NBB+PdzxS3FOerWbn4QKzsD1Bm7OnE=
 github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99/go.mod h1:x8JamaSxA0akXEWNctUCdxGRrkyMqhNkbffhOCobmSw=
 github.com/webitel/webitel-go-kit/infra/pgw v0.1.0 h1:mlIpO5HeQnsSVgayCgC64JSEAh70ZGs5Y2kciEIhXXI=
 github.com/webitel/webitel-go-kit/infra/pgw v0.1.0/go.mod h1:qCx9C8/4jpG4BgzLNkE6yuQjGN7URfMoPxCFU1nvE4A=
+github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.3.0 h1:KTjdrHgmxgWLdk1Kj05zHh4S3PNIfq8TKYM/1cdPd60=
+github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.3.0/go.mod h1:YBdvznJ1vvTSIzQPemfLEPOH9+wkZAuOFZciDiG5Xog=
 github.com/webitel/webitel-go-kit/infra/transport v0.1.1 h1:aVI/V5jmEe8TBvMRxuiVbOM9fQmgr/+gJd8N5fkPIMA=
 github.com/webitel/webitel-go-kit/infra/transport v0.1.1/go.mod h1:kjN/sG2otvopUiUpde6Dq8zVU5MvOFBEE5ZbYLXKvSo=
 github.com/webitel/webitel-go-kit/infra/webitel/auth v0.1.0 h1:3VcCVO27l8bejJWXdj74e5vZfTqcCdu+C6mv22j4cJs=

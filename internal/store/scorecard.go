@@ -8,7 +8,7 @@ import (
 	"github.com/webitel/webitel-audit/internal/model"
 )
 
-// Object access bits of an ACL row; the same values as engine auth_manager.PermissionAccess.
+// Object access bits of an ACL row.
 const (
 	AccessDelete = 1
 	AccessUpdate = 2
@@ -16,7 +16,7 @@ const (
 	AccessCreate = 8
 )
 
-// RBAC limits a call to scorecards on which the caller's roles hold the method's own access bit (scorecard_acl); nil means no object-level check.
+// RBAC limits scorecards to those the caller's roles may access; nil means no object-level check.
 type RBAC struct {
 	Roles []int64
 }
