@@ -105,7 +105,7 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 			return err
 		}
 
-		snapshotID, err := takeSnapshot(ctx, tx, domainID, &form.Scorecard)
+		snapshotID, _, err := takeSnapshot(ctx, tx, domainID, &form.Scorecard)
 		if err != nil {
 			return err
 		}

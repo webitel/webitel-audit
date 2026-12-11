@@ -273,8 +273,23 @@ func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, r
 	})
 }
 
+// TakeSnapshot locks scorecard id and returns the id of the snapshot of its current content; inserted reports
+// a new snapshot row. It runs in the caller's transaction, as Create of a rating does.
+func TakeSnapshot(ctx context.Context, tx pgx.Tx, domainID int64, id int32) (snapshotID int64, inserted bool, err error) {
+	if _, err := lockScorecard(ctx, tx, domainID, id, nil, 0); err != nil {
+		return 0, false, err
+	}
+
+	form, err := readOne(ctx, tx, domainID, id, nil)
+	if err != nil {
+		return 0, false, err
+	}
+
+	return takeSnapshot(ctx, tx, domainID, &form.Scorecard)
+}
+
 // The caller holds the scorecard row lock (lockScorecard), so concurrent ratings cannot insert the same content twice.
-func takeSnapshot(ctx context.Context, tx querier, domainID int64, f *model.Scorecard) (int64, error) {
+func takeSnapshot(ctx context.Context, tx querier, domainID int64, f *model.Scorecard) (int64, bool, error) {
 	hash := f.ContentHash()
 
 	var id int64
@@ -282,11 +297,11 @@ func takeSnapshot(ctx context.Context, tx querier, domainID int64, f *model.Scor
 	err := tx.QueryRow(ctx, `SELECT id FROM audit.scorecard_snapshot WHERE scorecard_id = $1 AND hash = $2 AND domain_id = $3`,
 		f.ID, hash, domainID).Scan(&id)
 	if err == nil {
-		return id, nil
+		return id, false, nil
 	}
 
 	if !stderrors.Is(err, pgx.ErrNoRows) {
-		return 0, ParseError(err)
+		return 0, false, ParseError(err)
 	}
 
 	err = tx.QueryRow(ctx, `INSERT INTO audit.scorecard_snapshot (scorecard_id, domain_id, hash, content)
@@ -295,10 +310,10 @@ func takeSnapshot(ctx context.Context, tx querier, domainID int64, f *model.Scor
 		"scorecard_id": f.ID, "domain_id": domainID, "hash": hash, "content": string(f.SnapshotContent()),
 	}).Scan(&id)
 	if err != nil {
-		return 0, ParseError(err)
+		return 0, false, ParseError(err)
 	}
 
-	return id, nil
+	return id, true, nil
 }
 
 // lockScorecard locks the scorecard row for the rest of the transaction and reports editable.
