@@ -25,8 +25,8 @@ import (
 )
 
 var ratingUpdateMask = map[protoreflect.Name]string{
-	"answers": model.MaskRatingAnswers,
-	"comment": model.MaskRatingComment,
+	"answers": model.RatingMaskAnswers,
+	"comment": model.RatingMaskComment,
 }
 
 type RatingServer struct {
@@ -129,7 +129,7 @@ func (s *RatingServer) SearchRatings(ctx context.Context, req *auditv1.SearchRat
 
 func (s *RatingServer) UpdateRating(ctx context.Context, req *auditv1.UpdateRatingRequest) (*auditv1.UpdateRatingResponse, error) {
 	mask, err := maskFromProto(req.GetUpdateMask().GetPaths(), (&auditv1.Rating{}).ProtoReflect().Descriptor().Fields(),
-		ratingUpdateMask, model.MaskRatingAll, "rating")
+		ratingUpdateMask, model.RatingMaskAll, "rating")
 	if err != nil {
 		return nil, err
 	}

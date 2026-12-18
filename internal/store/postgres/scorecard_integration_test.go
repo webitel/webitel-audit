@@ -736,14 +736,14 @@ func TestScorecardScalarPatchKeepsChildRows(t *testing.T) {
 	before := childXmins(t, out.ID)
 	require.Len(t, before, 6, "a group, two criteria, two options, a team")
 
-	got, err := svc.Update(ctx, &model.Scorecard{ID: out.ID, Name: "Renamed"}, []string{model.MaskName})
+	got, err := svc.Update(ctx, &model.Scorecard{ID: out.ID, Name: "Renamed"}, []string{model.ScorecardMaskName})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.Name)
 	assert.Equal(t, before, childXmins(t, out.ID))
 
 	got, err = svc.Update(ctx, &model.Scorecard{
 		ID: out.ID, Description: "new", Types: []model.InteractionType{model.InteractionTypeChat},
-	}, []string{model.MaskDescription, model.MaskEnabled, model.MaskTypes})
+	}, []string{model.ScorecardMaskDescription, model.ScorecardMaskEnabled, model.ScorecardMaskTypes})
 	require.NoError(t, err)
 	assert.False(t, got.Enabled)
 	assert.Equal(t, before, childXmins(t, out.ID))
@@ -827,7 +827,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		structural := out.Clone()
 		crit(&structural, 0).Weight = 2
 
-		_, err := svc.Update(ctx, &structural, model.MaskAll)
+		_, err := svc.Update(ctx, &structural, model.ScorecardMaskAll)
 		assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
@@ -837,7 +837,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		otherType := out.Clone()
 		otherType.Types = []model.InteractionType{model.InteractionTypeChat}
 
-		_, err := svc.Update(ctx, &otherType, model.MaskAll)
+		_, err := svc.Update(ctx, &otherType, model.ScorecardMaskAll)
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
@@ -853,7 +853,7 @@ func TestScorecardNotEditable(t *testing.T) {
 
 		var err error
 
-		got, err = svc.Update(ctx, &descriptive, model.MaskAll)
+		got, err = svc.Update(ctx, &descriptive, model.ScorecardMaskAll)
 		require.NoError(t, err)
 		assert.Equal(t, "Frozen renamed", got.Name)
 		assert.Equal(t, "Opening", groupOf(&got.Scorecard).Name)
@@ -867,7 +867,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		heavier := got.Clone()
 		crit(&heavier, 0).Weight = 3
 
-		_, err := svc.Update(ctx, &heavier, []string{model.MaskItems})
+		_, err := svc.Update(ctx, &heavier, []string{model.ScorecardMaskItems})
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
@@ -878,7 +878,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		renamed.Description = "patched"
 		groupOf(&renamed).Name = "Start"
 
-		patched, err := svc.Update(ctx, &renamed, []string{model.MaskDescription, model.MaskItems})
+		patched, err := svc.Update(ctx, &renamed, []string{model.ScorecardMaskDescription, model.ScorecardMaskItems})
 		require.NoError(t, err)
 		assert.Equal(t, "patched", patched.Description)
 		assert.Equal(t, "Start", groupOf(&patched.Scorecard).Name)
@@ -920,7 +920,7 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 		model.CriterionTypeScore, model.CriterionTypeChoice, model.CriterionTypeYes), id)
 	require.NoError(t, err)
 
-	got, err := svc.Update(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{model.MaskName})
+	got, err := svc.Update(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{model.ScorecardMaskName})
 	require.NoError(t, err)
 	assert.Equal(t, "Legacy renamed", got.Name)
 	assert.False(t, crit(got, 2).Required, "stored normalized")
@@ -930,7 +930,7 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 	changed := got.Clone()
 	crit(&changed, 0).Max = 4
 
-	_, err = svc.Update(ctx, &changed, []string{model.MaskItems})
+	_, err = svc.Update(ctx, &changed, []string{model.ScorecardMaskItems})
 	assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 }
 

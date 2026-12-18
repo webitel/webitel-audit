@@ -128,7 +128,7 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 			"interaction_type": in.InteractionType, "interaction_id": in.InteractionID,
 			"interaction_parent_id": nullIfZero(in.InteractionParentID), "interaction_created_at": in.InteractionCreatedAt,
 			"rated_user_id": nullIfZero(in.RatedUserID),
-			"comment":       nullIfEmpty(in.Comment), "score_required": res.ScoreRequired, "score_optional": res.ScoreOptional,
+			"comment":       nullIfZero(in.Comment), "score_required": res.ScoreRequired, "score_optional": res.ScoreOptional,
 			"select_yes_count": res.SelectYesCount, "critical_count": res.CriticalCount, "created_by": in.CreatedBy,
 		}).Scan(&id)
 		if err != nil {
@@ -218,7 +218,7 @@ func (s *RatingStore) Update(
 				score_required = @score_required, score_optional = @score_optional,
 				select_yes_count = @select_yes_count, critical_count = @critical_count
 			WHERE id = @id AND domain_id = @domain_id`, pgx.NamedArgs{
-			"id": id, "domain_id": domainID, "comment": nullIfEmpty(next.Comment), "updated_by": nullIfZero(next.UpdatedBy),
+			"id": id, "domain_id": domainID, "comment": nullIfZero(next.Comment), "updated_by": nullIfZero(next.UpdatedBy),
 			"score_required": next.ScoreRequired, "score_optional": next.ScoreOptional,
 			"select_yes_count": next.SelectYesCount, "critical_count": next.CriticalCount,
 		})
@@ -359,7 +359,7 @@ func writeAnswers(ctx context.Context, tx querier, ratingID int64, answers []mod
 			ON CONFLICT (rating_id, criterion_id) DO UPDATE SET score = excluded.score, na = excluded.na,
 				comment = excluded.comment, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, pgx.NamedArgs{
 			"rating_id": ratingID, "criterion_id": a.CriterionID, "score": a.Score, "na": a.NA,
-			"comment": nullIfEmpty(a.Comment), "updated_at": nullIfZeroTime(a.UpdatedAt), "updated_by": nullIfZero(a.UpdatedBy),
+			"comment": nullIfZero(a.Comment), "updated_at": nullIfZeroTime(a.UpdatedAt), "updated_by": nullIfZero(a.UpdatedBy),
 		})
 	}
 
