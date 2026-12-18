@@ -51,7 +51,7 @@ func TestRatingNoSession(t *testing.T) {
 	_, _, err = svc.List(ctx, &model.RatingSearch{})
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 
-	_, err = svc.Update(ctx, 1, &model.Rating{}, model.MaskRatingAll)
+	_, err = svc.Update(ctx, 1, &model.Rating{}, model.RatingMaskAll)
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 
 	_, err = svc.Delete(ctx, 1)
@@ -169,7 +169,7 @@ func TestRatingUpdateStampsChangedAnswersOnly(t *testing.T) {
 			{CriterionID: changed, Score: f32(3)},
 			{CriterionID: added, NA: true},
 		},
-	}, model.MaskRatingAll)
+	}, model.RatingMaskAll)
 	require.NoError(t, err)
 
 	assert.Equal(t, "new", stored.Comment)
