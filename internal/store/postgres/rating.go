@@ -107,7 +107,7 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 				@created_by, @created_by)
 			RETURNING id`, pgx.NamedArgs{
 			"domain_id": domainID, "scorecard_id": in.ScorecardID, "snapshot_id": snapshotID,
-			"interaction_id": in.InteractionID, "comment": nullIfEmpty(in.Comment),
+			"interaction_id": in.InteractionID, "comment": nullIfZero(in.Comment),
 			"score_required": res.ScoreRequired, "score_required_unit": res.ScoreRequiredUnit,
 			"score_optional": res.ScoreOptional, "score_optional_unit": res.ScoreOptionalUnit,
 			"select_yes_count": res.SelectYesCount, "critical_count": res.CriticalCount, "created_by": in.CreatedBy,
@@ -216,7 +216,7 @@ func (s *RatingStore) Update(
 				score_optional = @score_optional, score_optional_unit = @score_optional_unit,
 				select_yes_count = @select_yes_count, critical_count = @critical_count
 			WHERE id = @id AND domain_id = @domain_id`, pgx.NamedArgs{
-			"id": id, "domain_id": domainID, "comment": nullIfEmpty(next.Comment), "updated_by": nullIfZero(next.UpdatedBy),
+			"id": id, "domain_id": domainID, "comment": nullIfZero(next.Comment), "updated_by": nullIfZero(next.UpdatedBy),
 			"score_required": next.ScoreRequired, "score_required_unit": next.ScoreRequiredUnit,
 			"score_optional": next.ScoreOptional, "score_optional_unit": next.ScoreOptionalUnit,
 			"select_yes_count": next.SelectYesCount, "critical_count": next.CriticalCount,
@@ -361,7 +361,7 @@ func writeAnswers(ctx context.Context, tx querier, ratingID int64, answers []mod
 				updated_by = excluded.updated_by`, pgx.NamedArgs{
 			"rating_id": ratingID, "criterion_id": a.CriterionID, "score": a.Score, "option_id": nullIfZero(a.OptionID),
 			"yes": a.Yes, "na": a.NA,
-			"comment": nullIfEmpty(a.Comment), "updated_at": nullIfZeroTime(a.UpdatedAt), "updated_by": nullIfZero(a.UpdatedBy),
+			"comment": nullIfZero(a.Comment), "updated_at": nullIfZeroTime(a.UpdatedAt), "updated_by": nullIfZero(a.UpdatedBy),
 		})
 	}
 

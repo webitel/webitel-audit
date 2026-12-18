@@ -297,7 +297,7 @@ func TestPlanMerge(t *testing.T) {
 		p := validPlan()
 		before := p.Clone()
 
-		p.Merge(in, []string{MaskEnabled})
+		p.Merge(in, []string{PlanMaskEnabled})
 
 		before.Enabled = true
 		assert.Equal(t, before, *p)
@@ -306,7 +306,7 @@ func TestPlanMerge(t *testing.T) {
 	t.Run("evaluators replace users and teams together", func(t *testing.T) {
 		p := validPlan()
 
-		p.Merge(in, []string{MaskEvaluators})
+		p.Merge(in, []string{PlanMaskEvaluators})
 
 		assert.Equal(t, []int64{11}, p.EvaluatorUserIDs)
 		assert.Empty(t, p.EvaluatorTeamIDs)
@@ -315,7 +315,7 @@ func TestPlanMerge(t *testing.T) {
 	t.Run("due in cleared", func(t *testing.T) {
 		p := validPlan()
 
-		p.Merge(&Plan{}, []string{MaskDueIn})
+		p.Merge(&Plan{}, []string{PlanMaskDueIn})
 
 		assert.Nil(t, p.DueIn)
 	})

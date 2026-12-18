@@ -54,16 +54,18 @@ const (
 
 // Fields of an update mask.
 const (
-	MaskName        = "name"
-	MaskDescription = "description"
-	MaskEnabled     = "enabled"
-	MaskTypes       = "types"
-	MaskTeams       = "teams"
-	MaskItems       = "items"
+	ScorecardMaskName        = "name"
+	ScorecardMaskDescription = "description"
+	ScorecardMaskEnabled     = "enabled"
+	ScorecardMaskTypes       = "types"
+	ScorecardMaskTeams       = "teams"
+	ScorecardMaskItems       = "items"
 )
 
-// MaskAll lists every field an update can change.
-var MaskAll = []string{MaskName, MaskDescription, MaskEnabled, MaskTypes, MaskTeams, MaskItems}
+// ScorecardMaskAll lists every field an update can change.
+var ScorecardMaskAll = []string{
+	ScorecardMaskName, ScorecardMaskDescription, ScorecardMaskEnabled, ScorecardMaskTypes, ScorecardMaskTeams, ScorecardMaskItems,
+}
 
 var ErrNotEditable = errors.New("scorecard has evaluations, its structure cannot be changed",
 	errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.not_editable"))
@@ -219,17 +221,17 @@ func (s *Scorecard) Clone() Scorecard {
 func (s *Scorecard) Merge(in *Scorecard, mask []string) {
 	for _, name := range mask {
 		switch name {
-		case MaskName:
+		case ScorecardMaskName:
 			s.Name = in.Name
-		case MaskDescription:
+		case ScorecardMaskDescription:
 			s.Description = in.Description
-		case MaskEnabled:
+		case ScorecardMaskEnabled:
 			s.Enabled = in.Enabled
-		case MaskTypes:
+		case ScorecardMaskTypes:
 			s.Types = in.Types
-		case MaskTeams:
+		case ScorecardMaskTeams:
 			s.TeamIDs = in.TeamIDs
-		case MaskItems:
+		case ScorecardMaskItems:
 			s.Items = in.Items
 		}
 	}

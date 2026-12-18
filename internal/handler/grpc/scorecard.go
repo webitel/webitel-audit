@@ -20,12 +20,12 @@ import (
 
 // updateMask maps the Scorecard fields an update may change to the service mask names.
 var updateMask = map[protoreflect.Name]string{
-	"name":        model.MaskName,
-	"description": model.MaskDescription,
-	"enabled":     model.MaskEnabled,
-	"types":       model.MaskTypes,
-	"teams":       model.MaskTeams,
-	"items":       model.MaskItems,
+	"name":        model.ScorecardMaskName,
+	"description": model.ScorecardMaskDescription,
+	"enabled":     model.ScorecardMaskEnabled,
+	"types":       model.ScorecardMaskTypes,
+	"teams":       model.ScorecardMaskTeams,
+	"items":       model.ScorecardMaskItems,
 }
 
 // ScorecardServer implements ScorecardService.
@@ -138,7 +138,7 @@ func scorecardID(id int64) (int32, error) {
 // updateMaskFromProto resolves update_mask paths (Scorecard field names, proto or JSON spelling) to the service
 // mask. "*" is every field; an empty mask and any other path, nested ones included, are rejected.
 func updateMaskFromProto(paths []string) ([]string, error) {
-	return maskFromProto(paths, (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields(), updateMask, model.MaskAll, "scorecard")
+	return maskFromProto(paths, (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields(), updateMask, model.ScorecardMaskAll, "scorecard")
 }
 
 // maskFromProto resolves mask paths, by their root ("answers.[0].score" is "answers"), to the model mask names; "*" is all.

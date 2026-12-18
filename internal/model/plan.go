@@ -21,21 +21,25 @@ const (
 
 const MaxPlanVolume = 100
 
-// Fields of a plan update mask beyond the scorecard ones it shares (name, description, enabled, types).
+// Fields of a plan update mask.
 const (
-	MaskPriority            = "priority"
-	MaskConditions          = "conditions"
-	MaskVolume              = "volume"
-	MaskDueIn               = "due_in"
-	MaskScorecard           = "scorecard"
-	MaskAllowOtherScorecard = "allow_other_scorecard"
-	MaskTranscribe          = "transcribe"
-	MaskEvaluators          = "evaluators"
+	PlanMaskName                = "name"
+	PlanMaskDescription         = "description"
+	PlanMaskEnabled             = "enabled"
+	PlanMaskTypes               = "types"
+	PlanMaskPriority            = "priority"
+	PlanMaskConditions          = "conditions"
+	PlanMaskVolume              = "volume"
+	PlanMaskDueIn               = "due_in"
+	PlanMaskScorecard           = "scorecard"
+	PlanMaskAllowOtherScorecard = "allow_other_scorecard"
+	PlanMaskTranscribe          = "transcribe"
+	PlanMaskEvaluators          = "evaluators"
 )
 
 var PlanMaskAll = []string{
-	MaskName, MaskDescription, MaskEnabled, MaskTypes, MaskPriority, MaskConditions, MaskVolume, MaskDueIn,
-	MaskScorecard, MaskAllowOtherScorecard, MaskTranscribe, MaskEvaluators,
+	PlanMaskName, PlanMaskDescription, PlanMaskEnabled, PlanMaskTypes, PlanMaskPriority, PlanMaskConditions,
+	PlanMaskVolume, PlanMaskDueIn, PlanMaskScorecard, PlanMaskAllowOtherScorecard, PlanMaskTranscribe, PlanMaskEvaluators,
 }
 
 type Plan struct {
@@ -67,8 +71,36 @@ type Plan struct {
 // Condition is one interaction filter row of a plan.
 // WIP, not final shape: columns and value shapes will follow the Interactions filters (E3) and the plan engine.
 type Condition struct {
-	Column string
-	Value  json.RawMessage
+	Column string          `json:"column"`
+	Value  json.RawMessage `json:"value"`
+}
+
+// PlanView is a plan with the names the API shows next to its ids.
+type PlanView struct {
+	Plan
+
+	Scorecard      *Lookup
+	EvaluatorUsers []Lookup
+	EvaluatorTeams []Lookup
+	Creator        *Lookup
+	Updater        *Lookup
+}
+
+// PlanSearch selects a page of plans; zero values disable a filter.
+type PlanSearch struct {
+	Page int
+	Size int
+	// Sort is "+field,-field"; empty sorts by -created_at.
+	Sort string
+	// Fields picks the parts to load; scalar columns and the scorecard always come back, "evaluators" and
+	// "conditions" only when listed. Empty loads everything except conditions.
+	Fields []string
+	// Q matches the plan name; `*` is any characters.
+	Q            string
+	IDs          []int64
+	Types        []InteractionType
+	ScorecardIDs []int64
+	Enabled      *bool
 }
 
 func (u DueUnit) duration() time.Duration {
@@ -141,29 +173,29 @@ func (p *Plan) Clone() Plan {
 func (p *Plan) Merge(in *Plan, mask []string) {
 	for _, name := range mask {
 		switch name {
-		case MaskName:
+		case PlanMaskName:
 			p.Name = in.Name
-		case MaskDescription:
+		case PlanMaskDescription:
 			p.Description = in.Description
-		case MaskEnabled:
+		case PlanMaskEnabled:
 			p.Enabled = in.Enabled
-		case MaskTypes:
+		case PlanMaskTypes:
 			p.Types = in.Types
-		case MaskPriority:
+		case PlanMaskPriority:
 			p.Priority = in.Priority
-		case MaskConditions:
+		case PlanMaskConditions:
 			p.Conditions = in.Conditions
-		case MaskVolume:
+		case PlanMaskVolume:
 			p.Volume = in.Volume
-		case MaskDueIn:
+		case PlanMaskDueIn:
 			p.DueIn = in.DueIn
-		case MaskScorecard:
+		case PlanMaskScorecard:
 			p.ScorecardID = in.ScorecardID
-		case MaskAllowOtherScorecard:
+		case PlanMaskAllowOtherScorecard:
 			p.AllowOtherScorecard = in.AllowOtherScorecard
-		case MaskTranscribe:
+		case PlanMaskTranscribe:
 			p.Transcribe = in.Transcribe
-		case MaskEvaluators:
+		case PlanMaskEvaluators:
 			p.EvaluatorUserIDs = in.EvaluatorUserIDs
 			p.EvaluatorTeamIDs = in.EvaluatorTeamIDs
 		}
