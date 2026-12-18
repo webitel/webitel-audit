@@ -5,6 +5,7 @@ import (
 
 	"github.com/urfave/cli/v2"
 
+	"github.com/webitel/webitel-audit/cmd/data"
 	"github.com/webitel/webitel-audit/cmd/migrate"
 	"github.com/webitel/webitel-audit/cmd/server"
 	"github.com/webitel/webitel-audit/internal/model"
@@ -18,6 +19,7 @@ func Run() error {
 		Commands: []*cli.Command{
 			server.CMD(),
 			migrate.CMD(),
+			data.CMD(),
 		},
 	}
 
