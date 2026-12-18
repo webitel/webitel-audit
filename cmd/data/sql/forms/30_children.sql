@@ -29,7 +29,7 @@ CREATE TEMP TABLE src_team ON COMMIT DROP AS
 SELECT DISTINCT f.id AS scorecard_id, t.id AS team_id, f.domain_id
   FROM src_form f
  CROSS JOIN LATERAL unnest(f.team_ids) AS u(team_id)
-  JOIN call_center.cc_team t ON t.id = u.team_id;
+  JOIN call_center.cc_team t ON t.id = u.team_id AND t.domain_id = f.domain_id;
 
 CREATE TEMP TABLE src_acl ON COMMIT DROP AS
 SELECT a.dc, a.object, a.grantor, a.subject, a.access

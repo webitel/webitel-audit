@@ -3,13 +3,13 @@ WITH up AS (
                                    interaction_parent_id, interaction_created_at, rated_user_id, comment,
                                    score_required, score_optional, select_yes_count, critical_count,
                                    created_at, created_by, updated_at, updated_by)
-    SELECT x.id, x.domain_id, x.form_id,
-           coalesce((SELECT a.snapshot_id FROM audit.rating a WHERE a.id = x.id),
-                    (SELECT p.snapshot_id FROM rating_snapshot p WHERE p.scorecard_id = x.form_id)),
+    SELECT x.id, x.domain_id, x.form_id, coalesce(old.snapshot_id, p.snapshot_id),
            x.interaction_type, x.interaction_id, x.interaction_parent_id, x.interaction_created_at,
            x.rated_user_id, x.comment, x.score_required, x.score_optional, x.select_yes_count, x.critical_count,
            x.created_at, x.created_by, x.updated_at, x.updated_by
       FROM src_rating x
+      LEFT JOIN audit.rating old ON old.id = x.id
+      LEFT JOIN rating_snapshot p ON p.scorecard_id = x.form_id
     ON CONFLICT (id) DO UPDATE
        SET interaction_parent_id = excluded.interaction_parent_id,
            interaction_created_at = excluded.interaction_created_at, rated_user_id = excluded.rated_user_id,

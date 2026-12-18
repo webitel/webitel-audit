@@ -3,17 +3,17 @@ CREATE TEMP TABLE change (tbl text NOT NULL, op text NOT NULL, form_id int NOT N
 WITH up AS (
     INSERT INTO audit.scorecard AS s (id, domain_id, name, description, enabled, editable, types,
                                       created_at, created_by, updated_at, updated_by)
-    SELECT f.id, f.domain_id, f.name, f.description, f.enabled, f.editable, '{1,2}',
+    SELECT f.id, f.domain_id, f.name, f.description, f.enabled, f.editable, f.types,
            f.created_at, f.created_by, f.updated_at, f.updated_by
       FROM src_form f
     ON CONFLICT (id) DO UPDATE
        SET name = excluded.name, description = excluded.description, enabled = excluded.enabled,
-           editable = excluded.editable, created_at = excluded.created_at,
-           updated_at = excluded.updated_at, updated_by = excluded.updated_by
+           editable = excluded.editable, types = excluded.types,
+           created_at = excluded.created_at, updated_at = excluded.updated_at, updated_by = excluded.updated_by
      WHERE s.domain_id = excluded.domain_id
-       AND (s.name, s.description, s.enabled, s.editable, s.created_at, s.updated_at, s.updated_by)
+       AND (s.name, s.description, s.enabled, s.editable, s.types, s.created_at, s.updated_at, s.updated_by)
            IS DISTINCT FROM
-           (excluded.name, excluded.description, excluded.enabled, excluded.editable,
+           (excluded.name, excluded.description, excluded.enabled, excluded.editable, excluded.types,
             excluded.created_at, excluded.updated_at, excluded.updated_by)
     RETURNING s.id, s.xmax = 0 AS inserted
 )

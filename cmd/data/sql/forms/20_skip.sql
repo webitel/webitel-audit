@@ -1,10 +1,6 @@
 CREATE TEMP TABLE skip (form_id int PRIMARY KEY, reason text NOT NULL) ON COMMIT DROP;
 
 INSERT INTO skip
-SELECT f.id, 'created_by is null' FROM src_form f WHERE f.created_by IS NULL
-ON CONFLICT DO NOTHING;
-
-INSERT INTO skip
 SELECT f.id, 'id belongs to an audit form of another domain'
   FROM src_form f
   JOIN audit.scorecard s ON s.id = f.id AND s.domain_id <> f.domain_id

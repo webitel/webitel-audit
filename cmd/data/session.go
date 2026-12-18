@@ -61,6 +61,7 @@ var (
 	checkSteps = []step{
 		report("check/10_counts.sql"),
 		report("check/20_forms.sql"),
+		report("check/25_form_types.sql"),
 		report("check/30_criteria.sql"),
 		report("check/40_options.sql"),
 		report("check/50_teams.sql"),
@@ -185,58 +186,79 @@ func exec(name string) step {
 	}
 }
 
-// report prints the rows of the SELECT of an embedded file under the title on its first line.
+// guard refuses --apply once audit holds a form or rating newer than every engine one: after the switch such
+// rows come from the new API, and a run would overwrite them.
+func guard(s *session, apply bool) error {
+	count, err := s.report("guard.sql")
+	if err != nil {
+		return err
+	}
+
+	if apply && count > 0 {
+		return errors.New("audit has rows newer than engine: the switch to webitel-audit is done, do not apply (--force skips this guard)")
+	}
+
+	return nil
+}
+
 func report(name string) step {
 	return func(s *session) error {
-		text, err := files.ReadFile("sql/" + name)
-		if err != nil {
-			return err
-		}
+		_, err := s.report(name)
 
-		title, _, _ := strings.Cut(string(text), "\n")
+		return err
+	}
+}
 
-		rows, err := s.tx.Query(s.ctx, string(text), pgx.QueryExecModeSimpleProtocol)
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
+// report prints the rows of the SELECT of an embedded file under the title on its first line.
+func (s *session) report(name string) (int, error) {
+	text, err := files.ReadFile("sql/" + name)
+	if err != nil {
+		return 0, err
+	}
 
-		defer rows.Close()
+	title, _, _ := strings.Cut(string(text), "\n")
 
-		_, _ = fmt.Fprintf(s.out, "\n%s\n", strings.TrimPrefix(title, "-- "))
+	rows, err := s.tx.Query(s.ctx, string(text), pgx.QueryExecModeSimpleProtocol)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", name, err)
+	}
 
-		w := tabwriter.NewWriter(s.out, 0, 0, 2, ' ', 0)
-		cells := make([]string, 0, len(rows.FieldDescriptions()))
+	defer rows.Close()
 
-		for _, f := range rows.FieldDescriptions() {
-			cells = append(cells, f.Name)
+	_, _ = fmt.Fprintf(s.out, "\n%s\n", strings.TrimPrefix(title, "-- "))
+
+	w := tabwriter.NewWriter(s.out, 0, 0, 2, ' ', 0)
+	cells := make([]string, 0, len(rows.FieldDescriptions()))
+
+	for _, f := range rows.FieldDescriptions() {
+		cells = append(cells, f.Name)
+	}
+
+	_, _ = fmt.Fprintln(w, strings.Join(cells, "\t"))
+
+	count := 0
+
+	for rows.Next() {
+		cells = cells[:0]
+		for _, v := range rows.RawValues() {
+			cells = append(cells, cellEscaper.Replace(string(v)))
 		}
 
 		_, _ = fmt.Fprintln(w, strings.Join(cells, "\t"))
-
-		count := 0
-
-		for rows.Next() {
-			cells = cells[:0]
-			for _, v := range rows.RawValues() {
-				cells = append(cells, cellEscaper.Replace(string(v)))
-			}
-
-			_, _ = fmt.Fprintln(w, strings.Join(cells, "\t"))
-			count++
-		}
-
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-
-		if err := w.Flush(); err != nil {
-			return err
-		}
-
-		_, _ = fmt.Fprintf(s.out, "(%d rows)\n", count)
-
-		return nil
+		count++
 	}
+
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("%s: %w", name, err)
+	}
+
+	if err := w.Flush(); err != nil {
+		return 0, err
+	}
+
+	_, _ = fmt.Fprintf(s.out, "(%d rows)\n", count)
+
+	return count, nil
 }
 
 var cellEscaper = strings.NewReplacer("\t", `\t`, "\n", `\n`, "\r", `\r`)

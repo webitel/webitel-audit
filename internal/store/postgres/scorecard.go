@@ -420,7 +420,7 @@ func search(
 func buildSearch(domainID int64, p *model.ScorecardSearch, rbac *store.RBAC, paging util.Paging) (string, []any, error) {
 	q := psql.Select(
 		"s.id", "s.domain_id", "s.name", "coalesce(s.description, '')", "s.enabled", "s.editable",
-		"s.types", "s.created_at", "s.created_by", "coalesce(uc.name, uc.username)",
+		"s.types", "s.created_at", "coalesce(s.created_by, 0)", "coalesce(uc.name, uc.username)",
 		"s.updated_at", "coalesce(s.updated_by, 0)", "coalesce(uu.name, uu.username)",
 	).
 		From("audit.scorecard s").

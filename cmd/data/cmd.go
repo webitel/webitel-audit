@@ -1,4 +1,4 @@
-// Package data copies audit forms and ratings from call_center.cc_audit_* to the audit schema (Jira DT-41).
+// Package data copies audit forms and ratings from call_center.cc_audit_* to the audit schema.
 // It is a one-time release tool: delete the package once every installation has switched to webitel-audit.
 package data
 
@@ -29,7 +29,12 @@ Cutover:
   5. Check over the full range.
   6. Switch the frontend to webitel-audit and the webitel.go ACL map (DT-138).
   7. Do not run "run --apply" after step 6: the audit schema is then the source, and a run would
-     overwrite changes made through the new API.`,
+     overwrite changes made through the new API. run refuses --apply once audit holds a form or rating
+     newer than every engine one; --force skips that guard.
+
+Form types come from the engine ratings of the form in every window: a call rating adds Call, a chat
+rating adds Chat, a form without ratings gets Call. A run adds types to a copied form and never removes
+them.`,
 		Subcommands: []*cli.Command{
 			estimateCMD(),
 			runCMD(),
@@ -70,12 +75,17 @@ func runCMD() *cli.Command {
 		Flags: []cli.Flag{
 			configFlag(), fromFlag(true), toFlag(true),
 			&cli.BoolFlag{Name: "apply", Usage: "commit the run"},
+			&cli.BoolFlag{Name: "force", Usage: "apply even when audit has rows newer than engine"},
 		},
 		Action: func(c *cli.Context) error {
 			apply := c.Bool("apply")
 
 			return execute(c, false, func(s *session) error {
 				if err := s.lock(); err != nil {
+					return err
+				}
+
+				if err := guard(s, apply && !c.Bool("force")); err != nil {
 					return err
 				}
 
