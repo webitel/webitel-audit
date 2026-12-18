@@ -342,13 +342,13 @@ func TestUpdateMask(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		model.MaskName, model.MaskDescription, model.MaskEnabled, model.MaskTypes,
-		model.MaskTeams, model.MaskItems,
+		model.ScorecardMaskName, model.ScorecardMaskDescription, model.ScorecardMaskEnabled, model.ScorecardMaskTypes,
+		model.ScorecardMaskTeams, model.ScorecardMaskItems,
 	}, got)
 
 	all, err := updateMaskFromProto([]string{"*"})
 	require.NoError(t, err)
-	assert.ElementsMatch(t, model.MaskAll, all)
+	assert.ElementsMatch(t, model.ScorecardMaskAll, all)
 
 	for _, bad := range [][]string{
 		nil,

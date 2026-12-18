@@ -340,12 +340,12 @@ func TestRatingMerge(t *testing.T) {
 	}}
 
 	r := base()
-	r.Merge(in, []string{MaskRatingComment}, 9, now)
+	r.Merge(in, []string{RatingMaskComment}, 9, now)
 	assert.Equal(t, "new", r.Comment)
 	assert.Equal(t, base().Answers, r.Answers)
 
 	r = base()
-	r.Merge(in, []string{MaskRatingAnswers}, 9, now)
+	r.Merge(in, []string{RatingMaskAnswers}, 9, now)
 	assert.Equal(t, "old", r.Comment)
 	require.Len(t, r.Answers, 3)
 	assert.Equal(t, old, r.Answers[0].UpdatedAt, "unchanged answer keeps its stamp")
@@ -355,7 +355,7 @@ func TestRatingMerge(t *testing.T) {
 	assert.Equal(t, now, r.Answers[2].UpdatedAt)
 
 	r = base()
-	r.Merge(&Rating{}, MaskRatingAll, 9, now)
+	r.Merge(&Rating{}, RatingMaskAll, 9, now)
 	assert.Empty(t, r.Comment)
 	assert.Empty(t, r.Answers, "answers in the mask but not sent: all become not answered")
 }

@@ -149,16 +149,16 @@ func TestRatingSearchItemsPageSize(t *testing.T) {
 func TestRatingUpdateMask(t *testing.T) {
 	fields := (&auditv1.Rating{}).ProtoReflect().Descriptor().Fields()
 	parse := func(paths ...string) ([]string, error) {
-		return maskFromProto(paths, fields, ratingUpdateMask, model.MaskRatingAll, "rating")
+		return maskFromProto(paths, fields, ratingUpdateMask, model.RatingMaskAll, "rating")
 	}
 
 	got, err := parse("*")
 	require.NoError(t, err)
-	assert.Equal(t, model.MaskRatingAll, got)
+	assert.Equal(t, model.RatingMaskAll, got)
 
 	got, err = parse("comment", "comment")
 	require.NoError(t, err)
-	assert.Equal(t, []string{model.MaskRatingComment}, got)
+	assert.Equal(t, []string{model.RatingMaskComment}, got)
 
 	_, err = parse()
 	assert.Equal(t, "audit.rating.mask_required", errors.ID(err))

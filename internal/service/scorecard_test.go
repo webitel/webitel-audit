@@ -147,7 +147,7 @@ func TestNoSessionNeverReachesStore(t *testing.T) {
 			_, _, err = svc.Search(ctx, &model.ScorecardSearch{})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "search")
 
-			_, err = svc.Update(ctx, &model.Scorecard{ID: 1, Name: "Renamed"}, []string{model.MaskName})
+			_, err = svc.Update(ctx, &model.Scorecard{ID: 1, Name: "Renamed"}, []string{model.ScorecardMaskName})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "update")
 
 			err = svc.Delete(ctx, 1)
@@ -186,7 +186,7 @@ func TestRBACOnlyWhenRequired(t *testing.T) {
 			require.NoError(t, err)
 
 			_, err = svc.Update(callCtx(t, auditv1.ScorecardService_UpdateScorecard_FullMethodName, tt.super),
-				&model.Scorecard{ID: 3}, []string{model.MaskName})
+				&model.Scorecard{ID: 3}, []string{model.ScorecardMaskName})
 			require.NoError(t, err)
 		})
 	}
@@ -245,7 +245,7 @@ func TestUpdateAppliesOnlyMaskedFields(t *testing.T) {
 		assert.Equal(t, testUser, got.UpdatedBy)
 	})
 
-	_, err := svc.Update(ctx, in, []string{model.MaskName})
+	_, err := svc.Update(ctx, in, []string{model.ScorecardMaskName})
 	require.NoError(t, err)
 }
 
@@ -267,7 +267,7 @@ func TestUpdateAllFields(t *testing.T) {
 		assert.NotNil(t, got.Items[0].Criterion)
 	})
 
-	_, err := svc.Update(ctx, in, model.MaskAll)
+	_, err := svc.Update(ctx, in, model.ScorecardMaskAll)
 	require.NoError(t, err)
 }
 
@@ -286,7 +286,7 @@ func TestUpdateReplacesItemsInMask(t *testing.T) {
 		assert.Equal(t, "Quality", got.Name)
 	})
 
-	_, err := svc.Update(ctx, in, []string{model.MaskItems})
+	_, err := svc.Update(ctx, in, []string{model.ScorecardMaskItems})
 	require.NoError(t, err)
 }
 
@@ -305,7 +305,7 @@ func TestUpdateDroppedGroupKeepsMovedCriteria(t *testing.T) {
 		assert.Equal(t, moved.ID, got.Items[0].Criterion.ID, "the criterion keeps its id")
 	})
 
-	_, err := svc.Update(ctx, in, []string{model.MaskItems})
+	_, err := svc.Update(ctx, in, []string{model.ScorecardMaskItems})
 	require.NoError(t, err)
 }
 
@@ -317,7 +317,7 @@ func TestUpdateInvalidAfterMerge(t *testing.T) {
 	patchOn(m, ctx, current(), nil)
 
 	// A form needs at least one interaction type.
-	_, err := svc.Update(ctx, &model.Scorecard{ID: 3}, []string{model.MaskTypes})
+	_, err := svc.Update(ctx, &model.Scorecard{ID: 3}, []string{model.ScorecardMaskTypes})
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 }
 
@@ -331,7 +331,7 @@ func TestUpdateFrozenStructure(t *testing.T) {
 	}{
 		{
 			"descriptive change allowed",
-			[]string{model.MaskName, model.MaskDescription, model.MaskTeams, model.MaskItems},
+			[]string{model.ScorecardMaskName, model.ScorecardMaskDescription, model.ScorecardMaskTeams, model.ScorecardMaskItems},
 			func(was *model.ScorecardView) *model.Scorecard {
 				in := was.Clone()
 				in.Name, in.Description, in.TeamIDs = "Renamed", "new", []int64{8}
@@ -343,7 +343,7 @@ func TestUpdateFrozenStructure(t *testing.T) {
 		},
 		{
 			"criterion weight is frozen",
-			[]string{model.MaskItems},
+			[]string{model.ScorecardMaskItems},
 			func(was *model.ScorecardView) *model.Scorecard {
 				in := was.Clone()
 				in.Items[0].Group.Criteria[0].Weight = 3
@@ -353,7 +353,7 @@ func TestUpdateFrozenStructure(t *testing.T) {
 		},
 		{
 			"moving a criterion out of its group is frozen",
-			[]string{model.MaskItems},
+			[]string{model.ScorecardMaskItems},
 			func(was *model.ScorecardView) *model.Scorecard {
 				in := was.Clone()
 				c := in.Items[0].Group.Criteria[0]
@@ -365,7 +365,7 @@ func TestUpdateFrozenStructure(t *testing.T) {
 		},
 		{
 			"interaction type is frozen",
-			[]string{model.MaskTypes},
+			[]string{model.ScorecardMaskTypes},
 			func(*model.ScorecardView) *model.Scorecard {
 				return &model.Scorecard{ID: 3, Types: []model.InteractionType{model.InteractionTypeChat}}
 			}, "audit.scorecard.not_editable",
