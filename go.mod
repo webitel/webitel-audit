@@ -23,12 +23,13 @@ require (
 	github.com/webitel/webitel-go-kit/infra/discovery/fx v0.1.0
 	github.com/webitel/webitel-go-kit/infra/health v0.3.0
 	github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0
-	github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb
 	github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99
 	github.com/webitel/webitel-go-kit/infra/pgw v0.1.0
 	github.com/webitel/webitel-go-kit/infra/pubsub/rabbitmq v0.3.0
 	github.com/webitel/webitel-go-kit/infra/transport v0.1.1
 	github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.1.0
+	github.com/webitel/webitel-go-kit/infra/webitel/logger v0.1.0
+	github.com/webitel/webitel-go-kit/infra/webitel/logger/fx v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/errors v0.1.0
 	github.com/webitel/webitel-go-kit/pkg/interceptors v0.1.1
 	github.com/webitel/webitel-go-kit/pkg/logging v0.1.1

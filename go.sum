@@ -380,8 +380,6 @@ github.com/webitel/webitel-go-kit/infra/health v0.3.0 h1:CkmPHLHAFjWYgMtsjPY2Yig
 github.com/webitel/webitel-go-kit/infra/health v0.3.0/go.mod h1:qumOZfpiFfBSIxGd3CMiEyiNKY4xNaVpUh6nlnTgoPk=
 github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0 h1:uOUsvzomDYzrutVe1GJKWgCIfb0M3ddzaA9rd0cvCdk=
 github.com/webitel/webitel-go-kit/infra/health/fx v0.2.0/go.mod h1:13ea4gkmeS6xAOqHotMxkKorBfTEPAWPx7kWxGsQaJ0=
-github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb h1:wEuIpulcKLkM57j31eCXnB0ZejoBS428/f5/HPTaI9k=
-github.com/webitel/webitel-go-kit/infra/logger_client v0.0.0-20250702140655-98a92d815fcb/go.mod h1:yxlOlLlcLKAYumTnxUPxZa0dYZFYtAcsbJMihtAWdIY=
 github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99 h1:WlBJTlHfPzTL1NBB+PdzxS3FOerWbn4QKzsD1Bm7OnE=
 github.com/webitel/webitel-go-kit/infra/otel v0.3.3-0.20261019102208-fa755b72ff99/go.mod h1:x8JamaSxA0akXEWNctUCdxGRrkyMqhNkbffhOCobmSw=
 github.com/webitel/webitel-go-kit/infra/pgw v0.1.0 h1:mlIpO5HeQnsSVgayCgC64JSEAh70ZGs5Y2kciEIhXXI=
@@ -394,6 +392,10 @@ github.com/webitel/webitel-go-kit/infra/webitel/auth v0.1.0 h1:3VcCVO27l8bejJWXd
 github.com/webitel/webitel-go-kit/infra/webitel/auth v0.1.0/go.mod h1:TN6upaYR2NCDD2sqK/XIXjJ9mL9A3c2r5XlbEcI65Ek=
 github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.1.0 h1:X/YMPUln0P8JtASir3edHMr5XsfIZAcP9mHh/5Dj7nk=
 github.com/webitel/webitel-go-kit/infra/webitel/auth/fx v0.1.0/go.mod h1:6UDUOzGyQxP+/8EkZtsxSqJK1m+P/pjd9QUcqMyFH64=
+github.com/webitel/webitel-go-kit/infra/webitel/logger v0.1.0 h1://gsxM5lekxV3Ie+YClxuYLZfEk49UueQjBRcrxz8EI=
+github.com/webitel/webitel-go-kit/infra/webitel/logger v0.1.0/go.mod h1:KdrRhPw4SryjnSc7qFa0swgoMGyBiAtkUG6jJPCLfus=
+github.com/webitel/webitel-go-kit/infra/webitel/logger/fx v0.1.0 h1:crwuCt5B7EkVbWpIUpZ7XCP9MYRcsb3aKbN/S59NmUs=
+github.com/webitel/webitel-go-kit/infra/webitel/logger/fx v0.1.0/go.mod h1:8TmpbrFqRQVpY/xoz4AGoB8fkXh/UoWP9BjXr7vlA1I=
 github.com/webitel/webitel-go-kit/pkg/cache v0.0.0-20261106130513-5e2a34b11df1 h1:DgXqRxYYL9le4Awifnr8/uWd0tUJxUl2vzmfKoTiUW0=
 github.com/webitel/webitel-go-kit/pkg/cache v0.0.0-20261106130513-5e2a34b11df1/go.mod h1:vQAMlrQDmfwc0mZWutQ5yaxcnhgHwaHF2SgdwMrcJuY=
 github.com/webitel/webitel-go-kit/pkg/errors v0.1.0 h1:0fQuPpEHO/Xll7R7CzarjkRbLv06g32Ltu/XY3SQRCI=

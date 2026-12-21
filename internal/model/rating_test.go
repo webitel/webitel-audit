@@ -41,7 +41,17 @@ func form(cs ...Criterion) *Scorecard {
 
 func ans(c Criterion, v float32) Answer { return Answer{CriterionID: c.ID, Score: ptr(v)} }
 
+func pick(c Criterion, i int) Answer { return Answer{CriterionID: c.ID, OptionID: c.Options[i].ID} }
+
+func yes(c Criterion, v bool) Answer { return Answer{CriterionID: c.ID, Yes: ptr(v)} }
+
 func na(c Criterion) Answer { return Answer{CriterionID: c.ID, NA: true} }
+
+func withComment(a Answer, comment string) Answer {
+	a.Comment = comment
+
+	return a
+}
 
 func requireRatingErr(t *testing.T, err error, wantID string) {
 	t.Helper()
@@ -54,194 +64,266 @@ func requireRatingErr(t *testing.T, err error, wantID string) {
 	assert.Equal(t, codes.InvalidArgument, code)
 }
 
-func TestScoreRequiredMissing(t *testing.T) {
-	a, b := scoreCrit(true, 0, 5, 1), optionCrit(true, 0, 3)
-	_, err := Score(form(a, b), []Answer{ans(a, 5)})
-	requireRatingErr(t, err, "audit.rating.required")
+func percentOf(v float64) *float64 { return &v }
+
+func TestScore(t *testing.T) {
+	req10, opt10, opt10b := scoreCrit(true, 0, 10, 1), scoreCrit(false, 0, 10, 1), scoreCrit(false, 0, 10, 1)
+	opt4 := scoreCrit(false, 0, 4, 1)
+	frac := scoreCrit(true, -2, 5, 1)
+	choice := optionCrit(true, -1, 2.5)
+	twin := optionCrit(true, 3, 3)
+	twin.Options[1].CommentRequired = true
+	plainYes, critYes := yesCrit(false), yesCrit(true)
+	critYesNA := yesCrit(true)
+	critYesNA.AllowNA = true
+	weighted, weighted15 := scoreCrit(true, 0, 10, 2), scoreCrit(true, 0, 10, 1.5)
+	naA, naB := scoreCrit(true, 0, 10, 1), scoreCrit(true, 0, 10, 1)
+	naA.AllowNA, naB.AllowNA = true, true
+	neg5, pos5 := scoreCrit(true, -5, 5, 1), scoreCrit(true, 0, 5, 1)
+	penalty := scoreCrit(true, -5, 0, 1)
+	negOptions := optionCrit(true, -4, -2)
+	five, threeOptions := scoreCrit(true, 0, 5, 1), optionCrit(true, 0, 1, 3)
+	grouped := scoreCrit(true, 0, 10, 1)
+	groupedForm := &Scorecard{Items: []Item{
+		{Group: &Group{ID: uuid.New(), Name: "g", Criteria: []Criterion{grouped}}}, {Criterion: &req10},
+	}}
+	threshold := scoreCrit(true, 0, 10, 1)
+	threshold.CommentRequired, threshold.CommentThreshold = true, ptr(int16(5))
+
+	pct, pts := ScoreUnitPercent, ScoreUnitPoints
+
+	tests := []struct {
+		name    string
+		form    *Scorecard
+		answers []Answer
+		want    ScoreResult
+	}{
+		{
+			name: "optional_missing_leaves_max", form: form(req10, opt10, opt10b), answers: []Answer{ans(req10, 5), ans(opt10, 5)},
+			want: ScoreResult{ScoreRequired: percentOf(50), ScoreOptional: percentOf(50)},
+		},
+		{
+			name: "required_optional_split", form: form(req10, opt4), answers: []Answer{ans(req10, 10), ans(opt4, 1)},
+			want: ScoreResult{ScoreRequired: percentOf(100), ScoreOptional: percentOf(25)},
+		},
+		{
+			name: "fraction_inside_scale", form: form(frac), answers: []Answer{ans(frac, 2.5)},
+			want: ScoreResult{ScoreRequired: percentOf(50)},
+		},
+		{
+			name: "option_by_id", form: form(choice), answers: []Answer{pick(choice, 1)},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
+		},
+		{
+			name: "equal_options_decided_by_id", form: form(twin), answers: []Answer{pick(twin, 0)},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
+		},
+		{
+			name: "yes_counted_not_scored_no_optional", form: form(req10, plainYes), answers: []Answer{ans(req10, 5), yes(plainYes, true)},
+			want: ScoreResult{ScoreRequired: percentOf(50), SelectYesCount: 1},
+		},
+		{
+			name: "only_yes_criteria", form: form(plainYes), answers: []Answer{yes(plainYes, false)},
+			want: ScoreResult{},
+		},
+		{
+			name: "critical_zeroes_everything", form: form(req10, opt10, critYes),
+			answers: []Answer{ans(req10, 10), ans(opt10, 10), withComment(yes(critYes, true), "seen")},
+			want:    ScoreResult{ScoreRequired: percentOf(0), ScoreOptional: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
+		},
+		{
+			name: "critical_zeroes_points_as_percent", form: form(penalty, critYes),
+			answers: []Answer{ans(penalty, -3), withComment(yes(critYes, true), "seen")},
+			want:    ScoreResult{ScoreRequired: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
+		},
+		{
+			name: "critical_no_is_no_violation", form: form(req10, critYes), answers: []Answer{ans(req10, 10), yes(critYes, false)},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
+		},
+		{
+			name: "weight_single_criterion_same_percent", form: form(weighted), answers: []Answer{ans(weighted, 5)},
+			want: ScoreResult{ScoreRequired: percentOf(50)},
+		},
+		{
+			// (4*1 + 3*1.5) / (10*1 + 10*1.5) = 8.5/25
+			name: "weight_mixed", form: form(req10, weighted15), answers: []Answer{ans(req10, 4), ans(weighted15, 3)},
+			want: ScoreResult{ScoreRequired: percentOf(34)},
+		},
+		{
+			name: "na_drops_from_max", form: form(req10, naB), answers: []Answer{ans(req10, 10), na(naB)},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
+		},
+		{
+			name: "na_on_critical_yes", form: form(req10, critYesNA), answers: []Answer{ans(req10, 10), na(critYesNA)},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
+		},
+		{
+			name: "negative_percent_is_zero", form: form(neg5, pos5), answers: []Answer{ans(neg5, -5), ans(pos5, 0)},
+			want: ScoreResult{ScoreRequired: percentOf(0)},
+		},
+		{
+			name: "negative_enters_with_sign", form: form(neg5, pos5), answers: []Answer{ans(neg5, -2), ans(pos5, 5)},
+			want: ScoreResult{ScoreRequired: percentOf(30)},
+		},
+		{
+			name: "all_na_is_zero_points", form: form(naA, naB), answers: []Answer{na(naA), na(naB)},
+			want: ScoreResult{ScoreRequired: percentOf(0), ScoreRequiredUnit: pts},
+		},
+		{
+			name: "zero_max_raw_sum", form: form(penalty), answers: []Answer{ans(penalty, -3)},
+			want: ScoreResult{ScoreRequired: percentOf(-3), ScoreRequiredUnit: pts},
+		},
+		{
+			name: "negative_max_raw_sum", form: form(negOptions), answers: []Answer{pick(negOptions, 1)},
+			want: ScoreResult{ScoreRequired: percentOf(-2), ScoreRequiredUnit: pts},
+		},
+		{
+			name: "negative_max_worse_answer_lower", form: form(negOptions), answers: []Answer{pick(negOptions, 0)},
+			want: ScoreResult{ScoreRequired: percentOf(-4), ScoreRequiredUnit: pts},
+		},
+		{
+			name: "score_and_choice", form: form(five, threeOptions), answers: []Answer{ans(five, 3), pick(threeOptions, 2)},
+			want: ScoreResult{ScoreRequired: percentOf(75)},
+		},
+		{
+			name: "grouped_criteria", form: groupedForm, answers: []Answer{ans(grouped, 5), ans(req10, 10)},
+			want: ScoreResult{ScoreRequired: percentOf(75)},
+		},
+		{
+			name: "empty_answer_is_not_answered", form: form(req10, opt10), answers: []Answer{ans(req10, 10), {CriterionID: opt10.ID}},
+			want: ScoreResult{ScoreRequired: percentOf(100), ScoreOptional: percentOf(0), ScoreOptionalUnit: pts},
+		},
+		{
+			name: "comment_above_threshold_not_needed", form: form(threshold), answers: []Answer{ans(threshold, 6)},
+			want: ScoreResult{ScoreRequired: percentOf(60)},
+		},
+		{
+			name: "comment_at_threshold_given", form: form(threshold), answers: []Answer{withComment(ans(threshold, 5), "why")},
+			want: ScoreResult{ScoreRequired: percentOf(50)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := tt.want
+			if want.ScoreRequiredUnit == 0 {
+				want.ScoreRequiredUnit = pct
+			}
+
+			if want.ScoreOptionalUnit == 0 {
+				want.ScoreOptionalUnit = pct
+			}
+
+			got, err := Score(tt.form, tt.answers)
+			require.NoError(t, err)
+			assertScore(t, want.ScoreRequired, got.ScoreRequired, "required")
+			assertScore(t, want.ScoreOptional, got.ScoreOptional, "optional")
+			assert.Equal(t, want.ScoreRequiredUnit, got.ScoreRequiredUnit)
+			assert.Equal(t, want.ScoreOptionalUnit, got.ScoreOptionalUnit)
+			assert.Equal(t, want.SelectYesCount, got.SelectYesCount)
+			assert.Equal(t, want.CriticalCount, got.CriticalCount)
+		})
+	}
 }
 
-// An optional criterion without an answer is out of the sum and of the max.
-func TestScoreOptionalMissingLeavesMax(t *testing.T) {
-	req, answered, skipped := scoreCrit(true, 0, 10, 1), scoreCrit(false, 0, 10, 1), scoreCrit(false, 0, 10, 1)
-	r, err := Score(form(req, answered, skipped), []Answer{ans(req, 5), ans(answered, 5)})
+func assertScore(t *testing.T, want, got *float64, kind string) {
+	t.Helper()
+
+	if want == nil {
+		assert.Nil(t, got, kind)
+
+		return
+	}
+
+	require.NotNil(t, got, kind)
+	assert.InDelta(t, *want, *got, 1e-9, kind)
+}
+
+func TestScoreErrors(t *testing.T) {
+	score5 := scoreCrit(true, 0, 5, 1)
+	frac := scoreCrit(true, -2, 5, 1)
+	choice := optionCrit(true, 0, 3)
+	choice.Options[0].CommentRequired = true
+	twin := optionCrit(true, 3, 3)
+	twin.Options[1].CommentRequired = true
+	plainYes := yesCrit(false)
+	flaggedYes := yesCrit(false)
+	flaggedYes.CommentRequired = true
+	critYes := yesCrit(true)
+	legacyYes := yesCrit(false)
+	legacyYes.Required = true
+	threshold := scoreCrit(true, 0, 10, 1)
+	threshold.CommentRequired, threshold.CommentThreshold = true, ptr(int16(5))
+	optional := scoreCrit(false, 0, 10, 1)
+
+	tests := []struct {
+		name    string
+		form    *Scorecard
+		answers []Answer
+		wantID  string
+	}{
+		{name: "required_missing", form: form(score5, choice), answers: []Answer{ans(score5, 5)}, wantID: "audit.rating.required"},
+		{name: "legacy_required_yes", form: form(legacyYes), wantID: "audit.rating.required"},
+		{name: "above_scale", form: form(frac), answers: []Answer{ans(frac, 6)}, wantID: "audit.rating.answer_invalid"},
+		{name: "below_scale", form: form(frac), answers: []Answer{ans(frac, -3)}, wantID: "audit.rating.answer_invalid"},
+		{
+			name: "option_of_another_criterion", form: form(choice),
+			answers: []Answer{{CriterionID: choice.ID, OptionID: uuid.New()}}, wantID: "audit.rating.answer_invalid",
+		},
+		{name: "score_for_choice", form: form(choice), answers: []Answer{ans(choice, 3)}, wantID: "audit.rating.answer_kind"},
+		{
+			name: "option_for_score", form: form(score5),
+			answers: []Answer{{CriterionID: score5.ID, OptionID: choice.Options[1].ID}}, wantID: "audit.rating.answer_kind",
+		},
+		{name: "yes_for_score", form: form(score5), answers: []Answer{yes(score5, true)}, wantID: "audit.rating.answer_kind"},
+		{name: "score_for_yes", form: form(plainYes), answers: []Answer{ans(plainYes, 1)}, wantID: "audit.rating.answer_kind"},
+		{name: "na_not_allowed", form: form(score5), answers: []Answer{na(score5)}, wantID: "audit.rating.na_not_allowed"},
+		{
+			name: "unknown_criterion", form: form(score5),
+			answers: []Answer{ans(score5, 1), {CriterionID: uuid.New(), Score: ptr(float32(1))}}, wantID: "audit.rating.answer_unknown",
+		},
+		{
+			name: "duplicate", form: form(score5), answers: []Answer{ans(score5, 1), ans(score5, 2)},
+			wantID: "audit.rating.answer_duplicate",
+		},
+		{
+			name: "comment_at_threshold", form: form(threshold), answers: []Answer{ans(threshold, 5)},
+			wantID: "audit.rating.comment_required",
+		},
+		{
+			name: "blank_comment_below_threshold", form: form(threshold), answers: []Answer{withComment(ans(threshold, 2), "  \t")},
+			wantID: "audit.rating.comment_required",
+		},
+		{name: "option_comment", form: form(choice), answers: []Answer{pick(choice, 0)}, wantID: "audit.rating.comment_required"},
+		{
+			name: "equal_option_comment_decided_by_id", form: form(twin), answers: []Answer{pick(twin, 1)},
+			wantID: "audit.rating.comment_required",
+		},
+		{name: "flagged_yes_comment", form: form(flaggedYes), answers: []Answer{yes(flaggedYes, true)}, wantID: "audit.rating.comment_required"},
+		{name: "critical_yes_comment", form: form(critYes), answers: []Answer{yes(critYes, true)}, wantID: "audit.rating.comment_required"},
+		{
+			name: "comment_without_answer", form: form(optional), answers: []Answer{{CriterionID: optional.ID, Comment: "lonely"}},
+			wantID: "audit.rating.comment_without_answer",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Score(tt.form, tt.answers)
+			requireRatingErr(t, err, tt.wantID)
+		})
+	}
+}
+
+// The store persists the score of a picked option or a yes answer that Score writes back.
+func TestScoreWritesResolvedScore(t *testing.T) {
+	c, y := optionCrit(true, 1, 2.5), yesCrit(false)
+	answers := []Answer{pick(c, 1), yes(y, true)}
+
+	_, err := Score(form(c, y), answers)
 	require.NoError(t, err)
-	assert.InDelta(t, 50, r.ScoreRequired, 1e-9)
-	assert.InDelta(t, 50, r.ScoreOptional, 1e-9)
-}
-
-func TestScoreRequiredAndOptionalSplit(t *testing.T) {
-	req, opt := scoreCrit(true, 0, 10, 1), scoreCrit(false, 0, 4, 1)
-	r, err := Score(form(req, opt), []Answer{ans(req, 10), ans(opt, 1)})
-	require.NoError(t, err)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9)
-	assert.InDelta(t, 25, r.ScoreOptional, 1e-9)
-}
-
-// A Score answer must be inside [min,max]; fractions are allowed.
-func TestScoreRange(t *testing.T) {
-	c := scoreCrit(true, -2, 5, 1)
-
-	_, err := Score(form(c), []Answer{ans(c, 6)})
-	requireRatingErr(t, err, "audit.rating.answer_invalid")
-
-	_, err = Score(form(c), []Answer{ans(c, -3)})
-	requireRatingErr(t, err, "audit.rating.answer_invalid")
-
-	r, err := Score(form(c), []Answer{ans(c, 2.5)})
-	require.NoError(t, err)
-	assert.InDelta(t, 50, r.ScoreRequired, 1e-9)
-}
-
-func TestScoreOptionMustMatchOption(t *testing.T) {
-	c := optionCrit(true, -1, 2.5)
-
-	_, err := Score(form(c), []Answer{ans(c, 1)})
-	requireRatingErr(t, err, "audit.rating.answer_invalid")
-
-	r, err := Score(form(c), []Answer{ans(c, 2.5)})
-	require.NoError(t, err)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9)
-}
-
-func TestScoreYesOnlyZeroOrOne(t *testing.T) {
-	y, base := yesCrit(false), scoreCrit(true, 0, 1, 1)
-	_, err := Score(form(base, y), []Answer{ans(base, 1), ans(y, 2)})
-	requireRatingErr(t, err, "audit.rating.answer_invalid")
-}
-
-func TestScoreYesCountsButNotScored(t *testing.T) {
-	y, base := yesCrit(false), scoreCrit(true, 0, 10, 1)
-	r, err := Score(form(base, y), []Answer{ans(base, 5), ans(y, 1)})
-	require.NoError(t, err)
-	assert.Equal(t, 1, r.SelectYesCount)
-	assert.Equal(t, 0, r.CriticalCount)
-	assert.InDelta(t, 50, r.ScoreRequired, 1e-9)
-}
-
-func TestScoreCriticalZeroesEverything(t *testing.T) {
-	y, req, opt := yesCrit(true), scoreCrit(true, 0, 10, 1), scoreCrit(false, 0, 10, 1)
-	r, err := Score(form(req, opt, y), []Answer{ans(req, 10), ans(opt, 10), {CriterionID: y.ID, Score: ptr(float32(1)), Comment: "seen"}})
-	require.NoError(t, err)
-	assert.Equal(t, 1, r.CriticalCount)
-	assert.Equal(t, 1, r.SelectYesCount)
-	assert.Zero(t, r.ScoreRequired)
-	assert.Zero(t, r.ScoreOptional)
-}
-
-func TestScoreCriticalYesZeroIsNoViolation(t *testing.T) {
-	y, req := yesCrit(true), scoreCrit(true, 0, 10, 1)
-	r, err := Score(form(req, y), []Answer{ans(req, 10), ans(y, 0)})
-	require.NoError(t, err)
-	assert.Zero(t, r.CriticalCount)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9)
-}
-
-// Weight multiplies both the answer and the max, so one weighted criterion keeps its percent.
-func TestScoreWeightSingleCriterionSamePercent(t *testing.T) {
-	c := scoreCrit(true, 0, 10, 2)
-	r, err := Score(form(c), []Answer{ans(c, 5)})
-	require.NoError(t, err)
-	assert.InDelta(t, 50, r.ScoreRequired, 1e-9)
-}
-
-// (4*1 + 3*1.5) / (10*1 + 10*1.5) = 8.5/25.
-func TestScoreWeightMixed(t *testing.T) {
-	a, b := scoreCrit(true, 0, 10, 1), scoreCrit(true, 0, 10, 1.5)
-	r, err := Score(form(a, b), []Answer{ans(a, 4), ans(b, 3)})
-	require.NoError(t, err)
-	assert.InDelta(t, 34, r.ScoreRequired, 1e-9)
-}
-
-// N/A on a required criterion is a valid answer and leaves the criterion out of the max.
-func TestScoreNADropsFromMax(t *testing.T) {
-	a, b := scoreCrit(true, 0, 10, 1), scoreCrit(true, 0, 10, 1)
-	b.AllowNA = true
-	r, err := Score(form(a, b), []Answer{ans(a, 10), na(b)})
-	require.NoError(t, err)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9)
-}
-
-func TestScoreNANotAllowed(t *testing.T) {
-	c := scoreCrit(true, 0, 10, 1)
-	_, err := Score(form(c), []Answer{na(c)})
-	requireRatingErr(t, err, "audit.rating.na_not_allowed")
-}
-
-func TestScoreNAWithScoreRejected(t *testing.T) {
-	c := scoreCrit(true, 0, 10, 1)
-	c.AllowNA = true
-	_, err := Score(form(c), []Answer{{CriterionID: c.ID, NA: true, Score: ptr(float32(1))}})
-	requireRatingErr(t, err, "audit.rating.na_with_score")
-}
-
-func TestScoreNAOnCriticalYesIsNoViolation(t *testing.T) {
-	y, req := yesCrit(true), scoreCrit(true, 0, 10, 1)
-	y.AllowNA = true
-	r, err := Score(form(req, y), []Answer{ans(req, 10), na(y)})
-	require.NoError(t, err)
-	assert.Zero(t, r.CriticalCount)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9)
-}
-
-// Negative scores enter the sum with their sign; a result below zero is 0%.
-func TestScoreNegative(t *testing.T) {
-	a, b := scoreCrit(true, -5, 5, 1), scoreCrit(true, 0, 5, 1)
-
-	r, err := Score(form(a, b), []Answer{ans(a, -5), ans(b, 0)})
-	require.NoError(t, err)
-	assert.Zero(t, r.ScoreRequired, "penalties above the earned score: 0%, not -50%")
-
-	r, err = Score(form(a, b), []Answer{ans(a, -2), ans(b, 5)})
-	require.NoError(t, err)
-	assert.InDelta(t, 30, r.ScoreRequired, 1e-9) // (-2 + 5) * 100 / 10
-}
-
-// Max == 0 (only penalty criteria) returns the raw sum, shown as points.
-func TestScoreZeroMaxReturnsRawSum(t *testing.T) {
-	a, b := scoreCrit(true, 0, 10, 1), scoreCrit(true, 0, 10, 1)
-	a.AllowNA, b.AllowNA = true, true
-	r, err := Score(form(a, b), []Answer{na(a), na(b)})
-	require.NoError(t, err)
-	assert.Zero(t, r.ScoreRequired)
-
-	c := scoreCrit(true, -5, 0, 1) // max 0, negative answer -> raw sum
-	r, err = Score(form(c), []Answer{ans(c, -3)})
-	require.NoError(t, err)
-	assert.InDelta(t, -3, r.ScoreRequired, 1e-9)
-}
-
-// A Choice criterion of a copied legacy form may have only negative options: its max is negative and still divides.
-func TestScoreAllNegativeOptionsLegacy(t *testing.T) {
-	c := optionCrit(true, -4, -2)
-	r, err := Score(form(c), []Answer{ans(c, -2)})
-	require.NoError(t, err)
-	assert.InDelta(t, 100, r.ScoreRequired, 1e-9) // -2 * 100 / -2
-}
-
-// A required Yes of a copied legacy form must be answered too.
-func TestScoreLegacyRequiredYesNeedsAnswer(t *testing.T) {
-	y := yesCrit(false)
-	y.Required = true
-	_, err := Score(form(y), nil)
-	requireRatingErr(t, err, "audit.rating.required")
-}
-
-func TestScoreUnknownAndDuplicateAnswer(t *testing.T) {
-	c := scoreCrit(true, 0, 5, 1)
-
-	_, err := Score(form(c), []Answer{ans(c, 1), {CriterionID: uuid.New(), Score: ptr(float32(1))}})
-	requireRatingErr(t, err, "audit.rating.answer_unknown")
-
-	_, err = Score(form(c), []Answer{ans(c, 1), ans(c, 2)})
-	requireRatingErr(t, err, "audit.rating.answer_duplicate")
-}
-
-// Weight 1, no N/A: required 3 of 5 and 3 of 3 options.
-func TestScoreScoreAndChoice(t *testing.T) {
-	a, b := scoreCrit(true, 0, 5, 1), optionCrit(true, 0, 1, 3)
-	r, err := Score(form(a, b), []Answer{ans(a, 3), ans(b, 3)})
-	require.NoError(t, err)
-	assert.InDelta(t, 75, r.ScoreRequired, 1e-9) // (3+3)*100/(5+3)
+	require.NotNil(t, answers[0].Score)
+	assert.InDelta(t, 2.5, *answers[0].Score, 1e-9)
+	require.NotNil(t, answers[1].Score)
+	assert.InDelta(t, 1, *answers[1].Score, 1e-9)
 }
 
 // Update rescores on the snapshot, so the items must round-trip through SnapshotContent.
@@ -309,18 +391,6 @@ func TestContentHashCoversDescriptiveTexts(t *testing.T) {
 	assert.Equal(t, s.ContentHash(), same.ContentHash())
 }
 
-func TestScoreGroupedCriteria(t *testing.T) {
-	a, b := scoreCrit(true, 0, 10, 1), scoreCrit(true, 0, 10, 1)
-	f := &Scorecard{Items: []Item{{Group: &Group{ID: uuid.New(), Name: "g", Criteria: []Criterion{a}}}, {Criterion: &b}}}
-
-	_, err := Score(f, []Answer{ans(b, 10)})
-	requireRatingErr(t, err, "audit.rating.required")
-
-	r, err := Score(f, []Answer{ans(a, 5), ans(b, 10)})
-	require.NoError(t, err)
-	assert.InDelta(t, 75, r.ScoreRequired, 1e-9)
-}
-
 // Merge replaces only the mask fields; an unchanged answer keeps its stamp, a changed or new one gets now and user.
 func TestRatingMerge(t *testing.T) {
 	c1, c2, c3 := uuid.New(), uuid.New(), uuid.New()
@@ -360,73 +430,6 @@ func TestRatingMerge(t *testing.T) {
 	assert.Empty(t, r.Answers, "answers in the mask but not sent: all become not answered")
 }
 
-func TestScoreCommentRequiredForScore(t *testing.T) {
-	c := scoreCrit(true, 0, 10, 1)
-	c.CommentRequired, c.CommentThreshold = true, new(int16(5))
-
-	_, err := Score(form(c), []Answer{ans(c, 5)})
-	requireRatingErr(t, err, "audit.rating.comment_required")
-
-	_, err = Score(form(c), []Answer{{CriterionID: c.ID, Score: ptr(float32(2)), Comment: "  \t"}})
-	requireRatingErr(t, err, "audit.rating.comment_required")
-
-	_, err = Score(form(c), []Answer{ans(c, 6)})
-	require.NoError(t, err, "above the threshold")
-
-	_, err = Score(form(c), []Answer{{CriterionID: c.ID, Score: ptr(float32(5)), Comment: "why"}})
-	require.NoError(t, err)
-
-	// Without the flag the threshold means nothing.
-	c.CommentRequired = false
-	_, err = Score(form(c), []Answer{ans(c, 0)})
-	require.NoError(t, err)
-}
-
-// Only the options marked comment_required ask for one.
-func TestScoreCommentRequiredForOption(t *testing.T) {
-	c := optionCrit(true, 0, 3)
-	c.Options[0].CommentRequired = true
-
-	_, err := Score(form(c), []Answer{ans(c, 0)})
-	requireRatingErr(t, err, "audit.rating.comment_required")
-
-	_, err = Score(form(c), []Answer{ans(c, 3)})
-	require.NoError(t, err)
-}
-
-// "Yes" needs a comment when the criterion asks for one (a critical criterion always does); "No" and N/A never do.
-func TestScoreCommentRequiredForYes(t *testing.T) {
-	flagged := yesCrit(false)
-	flagged.CommentRequired = true
-	critical := yesCrit(true)
-
-	for _, c := range []Criterion{flagged, critical} {
-		_, err := Score(form(c), []Answer{ans(c, 1)})
-		requireRatingErr(t, err, "audit.rating.comment_required")
-
-		_, err = Score(form(c), []Answer{ans(c, 0)})
-		require.NoError(t, err)
-
-		_, err = Score(form(c), []Answer{{CriterionID: c.ID, Score: ptr(float32(1)), Comment: "seen"}})
-		require.NoError(t, err)
-	}
-
-	critical.AllowNA = true
-	_, err := Score(form(critical), []Answer{na(critical)})
-	require.NoError(t, err)
-}
-
-// A comment without an answer is refused, not dropped.
-func TestScoreCommentWithoutAnswerRefused(t *testing.T) {
-	c := scoreCrit(false, 0, 10, 1)
-
-	_, err := Score(form(c), []Answer{{CriterionID: c.ID, Comment: "lonely"}})
-	requireRatingErr(t, err, "audit.rating.comment_without_answer")
-
-	_, err = Score(form(c), []Answer{{CriterionID: c.ID}})
-	require.NoError(t, err, "an empty entry is just 'not answered'")
-}
-
 func TestSameAnswers(t *testing.T) {
 	c1, c2 := uuid.New(), uuid.New()
 	a := []Answer{{CriterionID: c1, Score: ptr(float32(1))}, {CriterionID: c2, NA: true, UpdatedBy: 3}}
@@ -438,4 +441,28 @@ func TestSameAnswers(t *testing.T) {
 	assert.False(t, SameAnswers(a, []Answer{{CriterionID: c1, Score: ptr(float32(1)), Comment: "x"}, a[1]}))
 	assert.True(t, SameAnswers(nil, []Answer{}))
 	assert.False(t, SameAnswers(a, []Answer{a[0], a[0]}), "a repeated criterion is not the stored answers")
+
+	opt, other := uuid.New(), uuid.New()
+	stored := []Answer{{CriterionID: c1, OptionID: opt}, {CriterionID: c2, Yes: ptr(true)}}
+	scored := []Answer{{CriterionID: c1, OptionID: opt, Score: ptr(float32(3))}, {CriterionID: c2, Yes: ptr(true), Score: ptr(float32(1))}}
+	assert.True(t, SameAnswers(stored, scored), "the resolved score of a pick is not a change")
+	assert.False(t, SameAnswers(stored, []Answer{{CriterionID: c1, OptionID: other}, stored[1]}))
+	assert.False(t, SameAnswers(stored, []Answer{stored[0], {CriterionID: c2, Yes: ptr(false)}}))
+}
+
+// Sending the whole form back to change a comment leaves the stored answers as they are.
+func TestRatingMergeDropsBlankAnswers(t *testing.T) {
+	c1, c2, c3 := uuid.New(), uuid.New(), uuid.New()
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	stored := []Answer{{CriterionID: c1, Score: ptr(float32(1)), UpdatedAt: old, UpdatedBy: 7}}
+
+	r := &Rating{Answers: stored}
+	r.Merge(&Rating{Answers: []Answer{{CriterionID: c1, Score: ptr(float32(1))}, {CriterionID: c2}, {CriterionID: c3, Comment: " "}}},
+		MaskRatingAll, 9, old.Add(time.Hour))
+	assert.True(t, SameAnswers(stored, r.Answers))
+	assert.Equal(t, stored, r.Answers, "stamps kept")
+
+	r = &Rating{Answers: stored}
+	r.Merge(&Rating{Answers: []Answer{stored[0], {CriterionID: c2, Comment: "lonely"}}}, MaskRatingAll, 9, old)
+	assert.Len(t, r.Answers, 2, "a comment without an answer stays, so Score refuses it")
 }

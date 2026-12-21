@@ -141,13 +141,13 @@ func updateMaskFromProto(paths []string) ([]string, error) {
 	return maskFromProto(paths, (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields(), updateMask, model.MaskAll, "scorecard")
 }
 
-// maskFromProto resolves update_mask paths, by JSON or proto name of the resource fields, to the model mask names;
-// "*" is all, an empty mask or a path outside names is InvalidArgument with id audit.<entity>.mask_*.
+// maskFromProto resolves mask paths, by their root ("answers.[0].score" is "answers"), to the model mask names; "*" is all.
+// An output-only field is ignored, an empty mask or an unknown field is InvalidArgument with id audit.<entity>.mask_*.
 func maskFromProto(
 	paths []string, fields protoreflect.FieldDescriptors, names map[protoreflect.Name]string, all []string, entity string,
 ) ([]string, error) {
 	if len(paths) == 0 {
-		return nil, errors.InvalidArgument("update_mask names no fields", errors.WithID("audit."+entity+".mask_required"))
+		return nil, errors.InvalidArgument("mask names no fields", errors.WithID("audit."+entity+".mask_required"))
 	}
 
 	var mask []string
@@ -157,22 +157,19 @@ func maskFromProto(
 			return slices.Clone(all), nil
 		}
 
-		fd := fields.ByJSONName(path)
+		root, _, _ := strings.Cut(path, ".")
+
+		fd := fields.ByJSONName(root)
 		if fd == nil {
-			fd = fields.ByName(protoreflect.Name(path))
+			fd = fields.ByName(protoreflect.Name(root))
 		}
 
-		var name string
-		if fd != nil {
-			name = names[fd.Name()]
-		}
-
-		if name == "" {
-			return nil, errors.InvalidArgument("update_mask: unknown field "+path,
+		if fd == nil {
+			return nil, errors.InvalidArgument("mask: unknown field "+path,
 				errors.WithID("audit."+entity+".mask_unknown"), errors.WithValue("field", path))
 		}
 
-		if !slices.Contains(mask, name) {
+		if name := names[fd.Name()]; name != "" && !slices.Contains(mask, name) {
 			mask = append(mask, name)
 		}
 	}

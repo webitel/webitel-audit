@@ -11,6 +11,8 @@ import (
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 
+	authpb "buf.build/gen/go/webitel/webitel-go/protocolbuffers/go"
+
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	auditv1 "github.com/webitel/webitel-audit/gen/go/audit/v1"
@@ -38,15 +40,15 @@ func f32(v float32) *float32 { return &v }
 func TestRatingNoSession(t *testing.T) {
 	// The mock has no expectations: any store call fails the test.
 	svc, _ := testRatingService(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
-	_, err := svc.Create(ctx, &model.Rating{InteractionType: model.InteractionTypeCall, InteractionID: uuid.New()})
+	_, err := svc.Create(ctx, &model.Rating{InteractionID: "call-1"})
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 
-	_, err = svc.Read(ctx, 1)
+	_, err = svc.Get(ctx, 1, nil)
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 
-	_, _, err = svc.Search(ctx, &model.RatingSearch{})
+	_, _, err = svc.List(ctx, &model.RatingSearch{})
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 
 	_, err = svc.Update(ctx, 1, &model.Rating{}, model.MaskRatingAll)
@@ -56,80 +58,62 @@ func TestRatingNoSession(t *testing.T) {
 	assert.Equal(t, codes.Unauthenticated, errors.Code(err))
 }
 
-// The rated operator, the root call and the leg start come from the call, the author from the session.
-func TestRatingCreateCall(t *testing.T) {
-	svc, m := testRatingService(t)
-	call, root, started := uuid.New(), uuid.New(), time.UnixMilli(1_700_000_000_000)
-	ctx := ratingCtx(t, auditv1.RatingService_CreateRating_FullMethodName, false)
+// Create reads the scorecard the way ScorecardService.Read does: the class right first, then its ACL unless the
+// session holds the class-wide permission.
+func TestRatingCreateScorecardAccess(t *testing.T) {
+	rating := &authpb.Objclass{Class: "rating", Rbac: true}
+	roles := &store.RBAC{Roles: []int64{testUser, testRole}}
 
-	m.EXPECT().CallOwner(gomock.Any(), testDomain, call).
-		Return(model.InteractionOwner{UserID: 77, ParentID: root, CreatedAt: started}, nil)
-	m.EXPECT().Create(gomock.Any(), testDomain, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ int64, in *model.Rating) (*model.RatingView, error) {
-			assert.Equal(t, int64(77), in.RatedUserID)
-			assert.Equal(t, root, in.InteractionParentID)
-			assert.Equal(t, started, in.InteractionCreatedAt)
-			assert.Equal(t, testUser, in.CreatedBy)
-			assert.Equal(t, testUser, in.UpdatedBy)
-
-			return &model.RatingView{Rating: *in}, nil
-		})
-
-	_, err := svc.Create(ctx, &model.Rating{
-		ScorecardID: 3, InteractionType: model.InteractionTypeCall, InteractionID: call, RatedUserID: 5,
-	})
-	require.NoError(t, err)
-}
-
-func TestRatingCreateChat(t *testing.T) {
-	svc, m := testRatingService(t)
-	period, started := uuid.New(), time.UnixMilli(1_700_000_000_000)
-	ctx := ratingCtx(t, auditv1.RatingService_CreateRating_FullMethodName, true)
-
-	m.EXPECT().ChatOwner(gomock.Any(), testDomain, period).
-		Return(model.InteractionOwner{UserID: 8, CreatedAt: started}, nil)
-	m.EXPECT().Create(gomock.Any(), testDomain, gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ int64, in *model.Rating) (*model.RatingView, error) {
-			assert.Equal(t, int64(8), in.RatedUserID)
-			assert.Equal(t, uuid.Nil, in.InteractionParentID)
-			assert.Equal(t, started, in.InteractionCreatedAt)
-
-			return &model.RatingView{Rating: *in}, nil
-		})
-
-	_, err := svc.Create(ctx, &model.Rating{ScorecardID: 3, InteractionType: model.InteractionTypeChat, InteractionID: period})
-	require.NoError(t, err)
-}
-
-// Only calls and chats are rated; an interaction the store rejects stops the create.
-func TestRatingCreateInteraction(t *testing.T) {
-	svc, m := testRatingService(t)
-	ctx := ratingCtx(t, auditv1.RatingService_CreateRating_FullMethodName, false)
-
-	for _, typ := range []model.InteractionType{0, model.InteractionTypeEmail} {
-		_, err := svc.Create(ctx, &model.Rating{ScorecardID: 1, InteractionType: typ, InteractionID: uuid.New()})
-		assert.Equal(t, "audit.rating.interaction_type", errors.ID(err))
-		assert.Equal(t, codes.InvalidArgument, errors.Code(err))
+	tests := []struct {
+		name      string
+		super     bool
+		scorecard *authpb.Objclass
+		wantRBAC  *store.RBAC
+		wantErr   string
+	}{
+		{name: "scorecard acl", scorecard: &authpb.Objclass{Class: "cc_audit_form", Rbac: true}, wantRBAC: roles},
+		{name: "class wide", super: true, scorecard: &authpb.Objclass{Class: "cc_audit_form", Rbac: true}},
+		{name: "no acl on scorecards", scorecard: &authpb.Objclass{Class: "cc_audit_form"}},
+		{name: "no scorecard class", wantErr: "auth.permission"},
+		{name: "no read right", scorecard: &authpb.Objclass{Class: "cc_audit_form", Obac: true, Access: "w"}, wantErr: "auth.permission"},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, m := testRatingService(t)
 
-	m.EXPECT().ChatOwner(gomock.Any(), testDomain, gomock.Any()).Return(model.InteractionOwner{}, errors.NotFound("chat"))
+			scopes := []*authpb.Objclass{rating}
+			if tt.scorecard != nil {
+				scopes = append(scopes, tt.scorecard)
+			}
 
-	_, err := svc.Create(ctx, &model.Rating{ScorecardID: 1, InteractionType: model.InteractionTypeChat, InteractionID: uuid.New()})
-	assert.Equal(t, codes.NotFound, errors.Code(err))
+			ctx := scopesCtx(t, auditv1.RatingService_CreateRating_FullMethodName, tt.super, scopes...)
+
+			if tt.wantErr == "" {
+				m.EXPECT().Create(gomock.Any(), testDomain, gomock.Any(), tt.wantRBAC).
+					DoAndReturn(func(_ context.Context, _ int64, in *model.Rating, _ *store.RBAC) (*model.RatingView, error) {
+						assert.Equal(t, "call-1", in.InteractionID)
+						assert.Zero(t, in.RatedUserID)
+						assert.Equal(t, testUser, in.CreatedBy)
+						assert.Equal(t, testUser, in.UpdatedBy)
+
+						return &model.RatingView{Rating: *in}, nil
+					})
+			}
+
+			_, err := svc.Create(ctx, &model.Rating{ScorecardID: 3, InteractionID: "call-1"})
+			if tt.wantErr != "" {
+				assert.Equal(t, tt.wantErr, errors.ID(err))
+				assert.Equal(t, codes.PermissionDenied, errors.Code(err))
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
 }
 
-func TestRatingCreateOwnInteraction(t *testing.T) {
-	svc, m := testRatingService(t)
-	ctx := ratingCtx(t, auditv1.RatingService_CreateRating_FullMethodName, true)
-
-	m.EXPECT().CallOwner(gomock.Any(), testDomain, gomock.Any()).Return(model.InteractionOwner{UserID: testUser}, nil)
-
-	_, err := svc.Create(ctx, &model.Rating{ScorecardID: 1, InteractionType: model.InteractionTypeCall, InteractionID: uuid.New()})
-	assert.Equal(t, "audit.rating.own_interaction", errors.ID(err))
-	assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
-}
-
-// Read, Search and Delete are limited by the author filter unless the session holds the class-wide permission.
+// Get, List and Delete are limited by the author filter unless the session holds the class-wide permission.
 func TestRatingAuthorFilter(t *testing.T) {
 	for name, tt := range map[string]struct {
 		super bool
@@ -141,12 +125,12 @@ func TestRatingAuthorFilter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc, m := testRatingService(t)
 
-			m.EXPECT().Read(gomock.Any(), testDomain, int64(5), tt.want).Return(&model.RatingView{}, nil)
-			_, err := svc.Read(ratingCtx(t, auditv1.RatingService_ReadRating_FullMethodName, tt.super), 5)
+			m.EXPECT().Get(gomock.Any(), testDomain, int64(5), []string{"id"}, tt.want).Return(&model.RatingView{}, nil)
+			_, err := svc.Get(ratingCtx(t, auditv1.RatingService_GetRating_FullMethodName, tt.super), 5, []string{"id"})
 			require.NoError(t, err)
 
-			m.EXPECT().Search(gomock.Any(), testDomain, gomock.Any(), tt.want).Return(nil, false, nil)
-			_, _, err = svc.Search(ratingCtx(t, auditv1.RatingService_SearchRatings_FullMethodName, tt.super), &model.RatingSearch{})
+			m.EXPECT().List(gomock.Any(), testDomain, gomock.Any(), tt.want).Return(nil, false, nil)
+			_, _, err = svc.List(ratingCtx(t, auditv1.RatingService_ListRatings_FullMethodName, tt.super), &model.RatingSearch{})
 			require.NoError(t, err)
 
 			m.EXPECT().Delete(gomock.Any(), testDomain, int64(5), tt.want).Return(&model.RatingView{}, nil)

@@ -14,46 +14,51 @@ import (
 type Answer struct {
 	CriterionID uuid.UUID
 	Score       *float32
+	OptionID    uuid.UUID
+	Yes         *bool
 	NA          bool
 	Comment     string
 	UpdatedAt   time.Time
 	UpdatedBy   int64
 }
 
+func (a Answer) hasValue() bool {
+	return a.Score != nil || a.OptionID != uuid.Nil || a.Yes != nil
+}
+
 type Rating struct {
 	ScoreResult
 
-	ID                   int64
-	DomainID             int64
-	ScorecardID          int32
-	SnapshotID           int64
-	InteractionType      InteractionType
-	InteractionID        uuid.UUID
-	InteractionParentID  uuid.UUID
-	InteractionCreatedAt time.Time
-	RatedUserID          int64
-	Comment              string
-	Answers              []Answer
-	CreatedAt            time.Time
-	CreatedBy            int64
-	UpdatedAt            time.Time
-	UpdatedBy            int64
+	ID            int64
+	DomainID      int64
+	ScorecardID   int32
+	SnapshotID    int64
+	InteractionID string
+	RatedUserID   int64
+	Comment       string
+	Answers       []Answer
+	CreatedAt     time.Time
+	CreatedBy     int64
+	UpdatedAt     time.Time
+	UpdatedBy     int64
 }
 
-var ErrInteractionType = invalidRating("interaction_type", "interaction type is not supported")
+// ScoreUnit uses the numbers of the API enum.
+type ScoreUnit int16
 
-// ParentID is the root call of a call leg; a chat has none.
-type InteractionOwner struct {
-	UserID    int64
-	ParentID  uuid.UUID
-	CreatedAt time.Time
-}
+const (
+	ScoreUnitPercent ScoreUnit = 1
+	ScoreUnitPoints  ScoreUnit = 2
+)
 
+// ScoreResult holds nil scores when the scorecard has no scored criteria of that kind.
 type ScoreResult struct {
-	ScoreRequired  float64
-	ScoreOptional  float64
-	SelectYesCount int
-	CriticalCount  int
+	ScoreRequired     *float64
+	ScoreRequiredUnit ScoreUnit
+	ScoreOptional     *float64
+	ScoreOptionalUnit ScoreUnit
+	SelectYesCount    int
+	CriticalCount     int
 }
 
 func invalidRating(reason, msg string) error {
@@ -61,11 +66,9 @@ func invalidRating(reason, msg string) error {
 }
 
 // Score checks the answers and returns the required and optional scores as a percent of their weighted maximum.
-// N/A and unanswered optional criteria stay out of both the sum and the maximum; a negative result becomes 0.
-// When the maximum is 0, the raw weighted sum is returned. A critical criterion answered "yes" zeroes both scores.
+// N/A and unanswered optional criteria stay out of both the sum and the maximum; a negative percent becomes 0.
+// When the maximum is 0 or below, the raw weighted sum is returned in points. A critical "yes" zeroes both scores.
 func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
-	byID := make(map[uuid.UUID]Answer, len(answers))
-
 	criteria := form.Criteria()
 
 	known := make(map[uuid.UUID]bool, len(criteria))
@@ -73,7 +76,9 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 		known[c.ID] = true
 	}
 
-	for _, a := range answers {
+	byID := make(map[uuid.UUID]int, len(answers))
+
+	for i, a := range answers {
 		if !known[a.CriterionID] {
 			return ScoreResult{}, invalidRating("answer_unknown", "unknown criterion "+a.CriterionID.String())
 		}
@@ -82,31 +87,38 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 			return ScoreResult{}, invalidRating("answer_duplicate", "duplicate answer for criterion "+a.CriterionID.String())
 		}
 
-		byID[a.CriterionID] = a
+		byID[a.CriterionID] = i
 	}
 
 	var (
-		res            ScoreResult
+		res            = ScoreResult{ScoreRequiredUnit: ScoreUnitPercent, ScoreOptionalUnit: ScoreUnitPercent}
 		sumReq, sumOpt float64
 		maxReq, maxOpt float64
+		hasReq, hasOpt bool
 	)
 
 	for _, c := range criteria {
-		a, answered := byID[c.ID]
+		if c.Type != CriterionTypeYes {
+			hasReq = hasReq || c.Required
+			hasOpt = hasOpt || !c.Required
+		}
+
+		i, answered := byID[c.ID]
+
+		var a *Answer
+		if answered {
+			a = &answers[i]
+		}
 
 		if answered && a.NA {
 			if !c.AllowNA {
 				return ScoreResult{}, invalidRating("na_not_allowed", "criterion "+c.ID.String()+" does not allow N/A")
 			}
 
-			if a.Score != nil {
-				return ScoreResult{}, invalidRating("na_with_score", "N/A answer must not carry a score")
-			}
-
 			continue
 		}
 
-		if answered && a.Score == nil {
+		if answered && !a.hasValue() {
 			if strings.TrimSpace(a.Comment) != "" {
 				return ScoreResult{}, invalidRating("comment_without_answer", "criterion "+c.ID.String()+" has a comment but no answer")
 			}
@@ -122,20 +134,14 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 			continue
 		}
 
-		if c.Type != CriterionTypeYes {
-			if c.Required {
-				maxReq += c.MaxScore()
-			} else {
-				maxOpt += c.MaxScore()
-			}
-		}
-
-		s := *a.Score
-		if err := c.validAnswer(s); err != nil {
+		s, commentRequired, err := c.answerScore(a)
+		if err != nil {
 			return ScoreResult{}, err
 		}
 
-		if c.commentRequired(s) && strings.TrimSpace(a.Comment) == "" {
+		a.Score = &s
+
+		if commentRequired && strings.TrimSpace(a.Comment) == "" {
 			return ScoreResult{}, invalidRating("comment_required", "comment is required for criterion "+c.ID.String())
 		}
 
@@ -152,76 +158,86 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 		}
 
 		if c.Required {
+			maxReq += c.MaxScore()
 			sumReq += float64(s) * c.Weight
 		} else {
+			maxOpt += c.MaxScore()
 			sumOpt += float64(s) * c.Weight
 		}
 	}
 
-	if res.CriticalCount > 0 {
-		return res, nil
+	if hasReq {
+		v, unit := percent(sumReq, maxReq)
+		res.ScoreRequired, res.ScoreRequiredUnit = &v, unit
 	}
 
-	res.ScoreRequired = percent(sumReq, maxReq)
-	res.ScoreOptional = percent(sumOpt, maxOpt)
+	if hasOpt {
+		v, unit := percent(sumOpt, maxOpt)
+		res.ScoreOptional, res.ScoreOptionalUnit = &v, unit
+	}
+
+	if res.CriticalCount > 0 {
+		for _, p := range []*float64{res.ScoreRequired, res.ScoreOptional} {
+			if p != nil {
+				*p = 0
+			}
+		}
+
+		res.ScoreRequiredUnit, res.ScoreOptionalUnit = ScoreUnitPercent, ScoreUnitPercent
+	}
 
 	return res, nil
 }
 
-func percent(sum, maxSum float64) float64 {
-	if maxSum == 0 {
-		return sum
+func percent(sum, maxSum float64) (float64, ScoreUnit) {
+	if maxSum <= 0 {
+		return sum, ScoreUnitPoints
 	}
 
-	return math.Max(0, sum*100/maxSum)
+	return math.Max(0, sum*100/maxSum), ScoreUnitPercent
 }
 
-func (c *Criterion) validAnswer(s float32) error {
-	bad := invalidRating("answer_invalid", fmt.Sprintf("invalid answer %v for criterion %s", s, c.ID))
-
-	if math.IsNaN(float64(s)) {
-		return bad
-	}
+func (c *Criterion) answerScore(a *Answer) (float32, bool, error) {
+	kind := invalidRating("answer_kind", "answer kind does not match the type of criterion "+c.ID.String())
+	bad := invalidRating("answer_invalid", "invalid answer for criterion "+c.ID.String())
 
 	switch c.Type {
 	case CriterionTypeScore:
-		if s < float32(c.Min) || s > float32(c.Max) {
-			return bad
+		if a.Score == nil || a.OptionID != uuid.Nil || a.Yes != nil {
+			return 0, false, kind
 		}
+
+		s := *a.Score
+		if math.IsNaN(float64(s)) || s < float32(c.Min) || s > float32(c.Max) {
+			return 0, false, invalidRating("answer_invalid", fmt.Sprintf("invalid answer %v for criterion %s", s, c.ID))
+		}
+
+		return s, c.CommentRequired && c.CommentThreshold != nil && s <= float32(*c.CommentThreshold), nil
 	case CriterionTypeChoice:
+		if a.OptionID == uuid.Nil || a.Score != nil || a.Yes != nil {
+			return 0, false, kind
+		}
+
 		for _, o := range c.Options {
-			if o.Score == s {
-				return nil
+			if o.ID == a.OptionID {
+				return o.Score, o.CommentRequired, nil
 			}
 		}
 
-		return bad
+		return 0, false, bad
 	case CriterionTypeYes:
-		if s != 0 && s != 1 {
-			return bad
+		if a.Yes == nil || a.Score != nil || a.OptionID != uuid.Nil {
+			return 0, false, kind
 		}
+
+		if *a.Yes {
+			return 1, c.CommentRequired, nil
+		}
+
+		return 0, false, nil
 	default:
-		return bad
+		return 0, false, bad
 	}
-
-	return nil
-}
-
-func (c *Criterion) commentRequired(s float32) bool {
-	switch c.Type {
-	case CriterionTypeScore:
-		return c.CommentRequired && c.CommentThreshold != nil && s <= float32(*c.CommentThreshold)
-	case CriterionTypeChoice:
-		for _, o := range c.Options {
-			if o.Score == s && o.CommentRequired {
-				return true
-			}
-		}
-	case CriterionTypeYes:
-		return c.CommentRequired && s == 1
-	}
-
-	return false
 }
 
 const (
@@ -251,6 +267,10 @@ func mergeAnswers(old, in []Answer, user int64, now time.Time) []Answer {
 	out := make([]Answer, 0, len(in))
 
 	for _, a := range in {
+		if !a.NA && !a.hasValue() && strings.TrimSpace(a.Comment) == "" {
+			continue
+		}
+
 		if p, ok := prev[a.CriterionID]; ok && p.SameAs(a) {
 			a.UpdatedAt, a.UpdatedBy = p.UpdatedAt, p.UpdatedBy
 		} else {
@@ -286,9 +306,16 @@ func SameAnswers(a, b []Answer) bool {
 }
 
 func (a Answer) SameAs(b Answer) bool {
-	sameScore := a.Score == nil && b.Score == nil || a.Score != nil && b.Score != nil && *a.Score == *b.Score
+	same := a.OptionID == b.OptionID && samePtr(a.Yes, b.Yes) && a.NA == b.NA && a.Comment == b.Comment
+	if a.OptionID == uuid.Nil && a.Yes == nil {
+		same = same && samePtr(a.Score, b.Score)
+	}
 
-	return sameScore && a.NA == b.NA && a.Comment == b.Comment
+	return same
+}
+
+func samePtr[T comparable](a, b *T) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 type RatingView struct {
@@ -310,10 +337,10 @@ type RatingSearch struct {
 	Fields         []string
 	Q              string
 	IDs            []int64
-	Types          []InteractionType
-	InteractionIDs []uuid.UUID
+	InteractionIDs []string
 	ScorecardIDs   []int64
 	RatedUserIDs   []int64
-	CreatedAtFrom  time.Time
-	CreatedAtTo    time.Time
+	// CreatedAtFrom is inclusive and CreatedAtTo exclusive.
+	CreatedAtFrom time.Time
+	CreatedAtTo   time.Time
 }

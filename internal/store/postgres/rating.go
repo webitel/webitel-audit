@@ -22,30 +22,15 @@ import (
 
 const ratingObjClass = "rating"
 
-var ratingUniqueConstraints = []string{"rating_interaction_key", "rating_call_root_user_udx"}
+const ratingInteractionKey = "rating_interaction_key"
 
 const defaultRatingSort = "id"
 
 var (
-	errRatingNotFound     = errors.NotFound("rating not found", errors.WithID("audit.rating.not_found"))
-	errRatingCallNotFound = errors.NotFound("call not found", errors.WithID("audit.rating.call_not_found"))
-	errRatingChatNotFound = errors.NotFound("chat period not found", errors.WithID("audit.rating.chat_not_found"))
-
-	errRatingScorecardUnavailable = failedPrecondition("scorecard is disabled", "scorecard_unavailable")
-	errRatingScorecardType        = failedPrecondition("scorecard is not meant for this interaction type",
-		"scorecard_type")
-	errRatingCallNotEvaluable = failedPrecondition("call leg has no operator to rate", "call_not_evaluable")
-	errRatingChatActive       = failedPrecondition("chat period is still active, rate it once the operator has left",
-		"chat_active")
-	errRatingChatBot         = failedPrecondition("chat period belongs to a bot, rate an operator period", "chat_bot")
-	errRatingChatNotOperator = failedPrecondition("chat period does not belong to an operator", "chat_not_operator")
-	errRatingChatOperator    = failedPrecondition("the operator of the chat period is not a known user",
-		"chat_operator_unknown")
+	errRatingNotFound             = errors.NotFound("rating not found", errors.WithID("audit.rating.not_found"))
+	errRatingScorecardUnavailable = errors.New("scorecard is disabled",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.rating.scorecard_unavailable"))
 )
-
-func failedPrecondition(msg, reason string) error {
-	return errors.New(msg, errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.rating."+reason))
-}
 
 var ratingSortable = map[string]string{
 	"id":             "r.id",
@@ -60,7 +45,8 @@ const fieldAnswers = "answers"
 var (
 	ratingFields = []string{
 		"id", "created_at", "created_by", "updated_at", "updated_by", "scorecard", "rated_user", "score_required",
-		"score_optional", "comment", "interaction", "interaction_created_at", "select_yes_count", "critical_count",
+		"score_required_unit", "score_optional", "score_optional_unit", "comment", "interaction_id", "select_yes_count",
+		"critical_count",
 		fieldAnswers, fieldItems,
 	}
 	ratingDefaultFields = slices.DeleteFunc(slices.Clone(ratingFields),
@@ -78,12 +64,12 @@ func NewRatingStore(pm *pgw.PoolManager) *RatingStore {
 	return &RatingStore{pm: pm}
 }
 
-func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rating) (*model.RatingView, error) {
+func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rating, rbac *store.RBAC) (*model.RatingView, error) {
 	var out *model.RatingView
 
 	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
 		// The row lock serializes with Patch of the scorecard, so the snapshot and editable=false describe the form that is scored.
-		if _, err := lockScorecard(ctx, tx, domainID, in.ScorecardID, nil, 0); err != nil {
+		if _, err := lockScorecard(ctx, tx, domainID, in.ScorecardID, rbac, store.AccessRead); err != nil {
 			return err
 		}
 
@@ -94,10 +80,6 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 
 		if !form.Enabled {
 			return errRatingScorecardUnavailable
-		}
-
-		if !slices.Contains(form.Types, in.InteractionType) {
-			return errRatingScorecardType
 		}
 
 		res, err := model.Score(&form.Scorecard, in.Answers)
@@ -117,18 +99,17 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 
 		var id int64
 
-		err = tx.QueryRow(ctx, `INSERT INTO audit.rating (domain_id, scorecard_id, snapshot_id, interaction_type,
-				interaction_id, interaction_parent_id, interaction_created_at, rated_user_id, comment, score_required,
-				score_optional, select_yes_count, critical_count, created_by, updated_by)
-			VALUES (@domain_id, @scorecard_id, @snapshot_id, @interaction_type, @interaction_id, @interaction_parent_id,
-				@interaction_created_at, @rated_user_id, @comment, @score_required, @score_optional, @select_yes_count,
-				@critical_count, @created_by, @created_by)
+		err = tx.QueryRow(ctx, `INSERT INTO audit.rating (domain_id, scorecard_id, snapshot_id, interaction_id, comment,
+				score_required, score_required_unit, score_optional, score_optional_unit, select_yes_count, critical_count,
+				created_by, updated_by)
+			VALUES (@domain_id, @scorecard_id, @snapshot_id, @interaction_id, @comment, @score_required,
+				@score_required_unit, @score_optional, @score_optional_unit, @select_yes_count, @critical_count,
+				@created_by, @created_by)
 			RETURNING id`, pgx.NamedArgs{
 			"domain_id": domainID, "scorecard_id": in.ScorecardID, "snapshot_id": snapshotID,
-			"interaction_type": in.InteractionType, "interaction_id": in.InteractionID,
-			"interaction_parent_id": nullIfZero(in.InteractionParentID), "interaction_created_at": in.InteractionCreatedAt,
-			"rated_user_id": nullIfZero(in.RatedUserID),
-			"comment":       nullIfEmpty(in.Comment), "score_required": res.ScoreRequired, "score_optional": res.ScoreOptional,
+			"interaction_id": in.InteractionID, "comment": nullIfEmpty(in.Comment),
+			"score_required": res.ScoreRequired, "score_required_unit": res.ScoreRequiredUnit,
+			"score_optional": res.ScoreOptional, "score_optional_unit": res.ScoreOptionalUnit,
 			"select_yes_count": res.SelectYesCount, "critical_count": res.CriticalCount, "created_by": in.CreatedBy,
 		}).Scan(&id)
 		if err != nil {
@@ -150,18 +131,34 @@ func (s *RatingStore) Create(ctx context.Context, domainID int64, in *model.Rati
 	return out, nil
 }
 
-func (s *RatingStore) Read(ctx context.Context, domainID, id int64, author *store.AuthorFilter) (*model.RatingView, error) {
+func (s *RatingStore) Get(
+	ctx context.Context, domainID, id int64, fields []string, author *store.AuthorFilter,
+) (*model.RatingView, error) {
 	db, err := s.pm.StandbyPreferred()
 	if err != nil {
 		return nil, ParseError(err)
 	}
 
+	if len(fields) == 0 {
+		fields = ratingFields
+	}
+
 	return snapshotRead(ctx, db, func(q querier) (*model.RatingView, error) {
-		return readRating(ctx, q, domainID, id, author, store.AccessRead, ratingAllParts)
+		items, err := searchRatings(ctx, q, domainID, &model.RatingSearch{IDs: []int64{id}, Fields: fields},
+			author, store.AccessRead, util.NewPaging(1, 1))
+		if err != nil {
+			return nil, err
+		}
+
+		if len(items) == 0 {
+			return nil, errRatingNotFound
+		}
+
+		return items[0], nil
 	})
 }
 
-func (s *RatingStore) Search(
+func (s *RatingStore) List(
 	ctx context.Context, domainID int64, params *model.RatingSearch, author *store.AuthorFilter,
 ) ([]*model.RatingView, bool, error) {
 	db, err := s.pm.StandbyPreferred()
@@ -215,11 +212,13 @@ func (s *RatingStore) Update(
 		}
 
 		_, err = tx.Exec(ctx, `UPDATE audit.rating SET comment = @comment, updated_by = @updated_by, updated_at = now(),
-				score_required = @score_required, score_optional = @score_optional,
+				score_required = @score_required, score_required_unit = @score_required_unit,
+				score_optional = @score_optional, score_optional_unit = @score_optional_unit,
 				select_yes_count = @select_yes_count, critical_count = @critical_count
 			WHERE id = @id AND domain_id = @domain_id`, pgx.NamedArgs{
 			"id": id, "domain_id": domainID, "comment": nullIfEmpty(next.Comment), "updated_by": nullIfZero(next.UpdatedBy),
-			"score_required": next.ScoreRequired, "score_optional": next.ScoreOptional,
+			"score_required": next.ScoreRequired, "score_required_unit": next.ScoreRequiredUnit,
+			"score_optional": next.ScoreOptional, "score_optional_unit": next.ScoreOptionalUnit,
 			"select_yes_count": next.SelectYesCount, "critical_count": next.CriticalCount,
 		})
 		if err != nil {
@@ -306,7 +305,7 @@ func lockRating(ctx context.Context, tx querier, domainID, id int64, author *sto
 
 func parseRatingError(err error) error {
 	var pgErr *pgconn.PgError
-	if stderrors.As(err, &pgErr) && slices.Contains(ratingUniqueConstraints, pgErr.ConstraintName) {
+	if stderrors.As(err, &pgErr) && pgErr.ConstraintName == ratingInteractionKey {
 		return errors.New("interaction is already rated",
 			errors.WithCode(codes.AlreadyExists), errors.WithID("audit.rating.already_rated"), errors.WithCause(err))
 	}
@@ -345,7 +344,7 @@ func syncAnswers(ctx context.Context, tx querier, ratingID int64, before, answer
 	return writeAnswers(ctx, tx, ratingID, changed)
 }
 
-// An answer that is neither scored nor N/A has no row.
+// An answer that is neither scored nor N/A has no row; Score has resolved the score of every other answer.
 func writeAnswers(ctx context.Context, tx querier, ratingID int64, answers []model.Answer) error {
 	batch := &pgx.Batch{}
 
@@ -354,11 +353,14 @@ func writeAnswers(ctx context.Context, tx querier, ratingID int64, answers []mod
 			continue
 		}
 
-		batch.Queue(`INSERT INTO audit.rating_answer (rating_id, criterion_id, score, na, comment, updated_at, updated_by)
-			VALUES (@rating_id, @criterion_id, @score, @na, @comment, @updated_at, @updated_by)
-			ON CONFLICT (rating_id, criterion_id) DO UPDATE SET score = excluded.score, na = excluded.na,
-				comment = excluded.comment, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, pgx.NamedArgs{
-			"rating_id": ratingID, "criterion_id": a.CriterionID, "score": a.Score, "na": a.NA,
+		batch.Queue(`INSERT INTO audit.rating_answer (rating_id, criterion_id, score, option_id, yes, na, comment,
+				updated_at, updated_by)
+			VALUES (@rating_id, @criterion_id, @score, @option_id, @yes, @na, @comment, @updated_at, @updated_by)
+			ON CONFLICT (rating_id, criterion_id) DO UPDATE SET score = excluded.score, option_id = excluded.option_id,
+				yes = excluded.yes, na = excluded.na, comment = excluded.comment, updated_at = excluded.updated_at,
+				updated_by = excluded.updated_by`, pgx.NamedArgs{
+			"rating_id": ratingID, "criterion_id": a.CriterionID, "score": a.Score, "option_id": nullIfZero(a.OptionID),
+			"yes": a.Yes, "na": a.NA,
 			"comment": nullIfEmpty(a.Comment), "updated_at": nullIfZeroTime(a.UpdatedAt), "updated_by": nullIfZero(a.UpdatedBy),
 		})
 	}
@@ -426,9 +428,9 @@ func buildRatingSearch(
 	domainID int64, p *model.RatingSearch, author *store.AuthorFilter, access int, paging util.Paging,
 ) (string, []any, error) {
 	q := psql.Select(
-		"r.id", "r.domain_id", "r.scorecard_id", "r.snapshot_id", "r.interaction_type", "r.interaction_id",
-		"r.interaction_created_at",
-		"coalesce(r.rated_user_id, 0)", "coalesce(r.comment, '')", "r.score_required::float8", "r.score_optional::float8",
+		"r.id", "r.domain_id", "r.scorecard_id", "r.snapshot_id", "r.interaction_id",
+		"coalesce(r.rated_user_id, 0)", "coalesce(r.comment, '')", "r.score_required::float8", "r.score_required_unit",
+		"r.score_optional::float8", "r.score_optional_unit",
 		"r.select_yes_count", "r.critical_count", "r.created_at", "coalesce(r.created_by, 0)", "coalesce(uc.name, uc.username)",
 		"r.updated_at", "coalesce(r.updated_by, 0)", "coalesce(uu.name, uu.username)", "s.name", "ur.name",
 	).
@@ -453,12 +455,8 @@ func buildRatingSearch(
 		q = q.Where("r.id = ANY(?::bigint[])", p.IDs)
 	}
 
-	if len(p.Types) > 0 {
-		q = q.Where("r.interaction_type = ANY(?::smallint[])", p.Types)
-	}
-
 	if len(p.InteractionIDs) > 0 {
-		q = q.Where("r.interaction_id = ANY(?::uuid[])", p.InteractionIDs)
+		q = q.Where("r.interaction_id = ANY(?::text[])", p.InteractionIDs)
 	}
 
 	// bigint: an id out of the int range of the column finds nothing instead of failing.
@@ -475,7 +473,7 @@ func buildRatingSearch(
 	}
 
 	if !p.CreatedAtTo.IsZero() {
-		q = q.Where("r.created_at <= ?", p.CreatedAtTo)
+		q = q.Where("r.created_at < ?", p.CreatedAtTo)
 	}
 
 	sort := p.Sort
@@ -498,9 +496,9 @@ func scanRating(row pgx.CollectableRow) (*model.RatingView, error) {
 		ratedUserID                         int64
 	)
 
-	err := row.Scan(&out.ID, &out.DomainID, &out.ScorecardID, &out.SnapshotID, &out.InteractionType, &out.InteractionID,
-		&out.InteractionCreatedAt,
-		&ratedUserID, &out.Comment, &out.ScoreRequired, &out.ScoreOptional, &out.SelectYesCount, &out.CriticalCount,
+	err := row.Scan(&out.ID, &out.DomainID, &out.ScorecardID, &out.SnapshotID, &out.InteractionID,
+		&ratedUserID, &out.Comment, &out.ScoreRequired, &out.ScoreRequiredUnit, &out.ScoreOptional, &out.ScoreOptionalUnit,
+		&out.SelectYesCount, &out.CriticalCount,
 		&out.CreatedAt, &out.CreatedBy, &creatorName, &out.UpdatedAt, &out.UpdatedBy, &updaterName,
 		&out.Scorecard.Name, &ratedName)
 	if err != nil {
@@ -528,7 +526,9 @@ func loadRatingParts(ctx context.Context, db querier, items []*model.RatingView,
 	args := pgx.NamedArgs{"ids": ids}
 
 	if slices.Contains(fields, fieldAnswers) {
-		rows, err := db.Query(ctx, `SELECT a.rating_id, a.criterion_id, a.score, a.na, coalesce(a.comment, ''),
+		rows, err := db.Query(ctx, `SELECT a.rating_id, a.criterion_id,
+				CASE WHEN a.option_id IS NULL AND a.yes IS NULL THEN a.score END, a.option_id, a.yes, a.na,
+				coalesce(a.comment, ''),
 				a.updated_at, coalesce(a.updated_by, 0), coalesce(u.name, u.username)
 			FROM audit.rating_answer a
 				LEFT JOIN directory.wbt_user u ON u.id = a.updated_by
@@ -542,14 +542,21 @@ func loadRatingParts(ctx context.Context, db querier, items []*model.RatingView,
 			owner       int64
 			a           model.Answer
 			score       *float32
+			optionID    *uuid.UUID
+			yes         *bool
 			updatedAt   *time.Time
 			updaterName *string
 		)
 
-		_, err = pgx.ForEachRow(rows, []any{&owner, &a.CriterionID, &score, &a.NA, &a.Comment, &updatedAt, &a.UpdatedBy, &updaterName},
+		dest := []any{&owner, &a.CriterionID, &score, &optionID, &yes, &a.NA, &a.Comment, &updatedAt, &a.UpdatedBy, &updaterName}
+
+		_, err = pgx.ForEachRow(rows, dest,
 			func() error {
-				a.Score = score
-				a.UpdatedAt = time.Time{}
+				a.Score, a.Yes, a.OptionID, a.UpdatedAt = score, yes, uuid.Nil, time.Time{}
+
+				if optionID != nil {
+					a.OptionID = *optionID
+				}
 
 				if updatedAt != nil {
 					a.UpdatedAt = *updatedAt

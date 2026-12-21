@@ -4,16 +4,15 @@ CREATE TABLE audit.rating (
     domain_id        bigint NOT NULL REFERENCES directory.wbt_domain (dc) ON DELETE CASCADE,
     scorecard_id     int NOT NULL,
     snapshot_id      bigint NOT NULL REFERENCES audit.scorecard_snapshot (id),
-    interaction_type       smallint NOT NULL,
-    -- no FK: a call or chat period lives in other schemas
-    interaction_id         uuid NOT NULL,
-    interaction_parent_id  uuid NULL,
-    interaction_created_at timestamptz NOT NULL,
+    interaction_id   text NOT NULL,
     -- no FK: rows copied from the engine may name deleted users
     rated_user_id    bigint NULL,
     comment          text NULL,
-    score_required   numeric NOT NULL DEFAULT 0,
-    score_optional   numeric NOT NULL DEFAULT 0,
+    -- NULL: the scorecard has no criteria of that kind; unit 1 is percent, 2 is points
+    score_required      numeric NULL,
+    score_required_unit smallint NOT NULL DEFAULT 1,
+    score_optional      numeric NULL,
+    score_optional_unit smallint NOT NULL DEFAULT 1,
     select_yes_count int NOT NULL DEFAULT 0,
     critical_count   int NOT NULL DEFAULT 0,
     created_at       timestamptz NOT NULL DEFAULT now(),
@@ -22,12 +21,8 @@ CREATE TABLE audit.rating (
     updated_by       bigint NULL REFERENCES directory.wbt_user (id) ON DELETE SET NULL,
     CONSTRAINT rating_scorecard_fk FOREIGN KEY (scorecard_id, domain_id)
         REFERENCES audit.scorecard (id, domain_id),
-    CONSTRAINT rating_interaction_key UNIQUE (interaction_id, interaction_type),
-    CONSTRAINT rating_call_parent_check CHECK (interaction_type <> 1 OR interaction_parent_id IS NOT NULL)
+    CONSTRAINT rating_interaction_key UNIQUE (domain_id, interaction_id)
 );
--- A transferred call is rated once per operator (type 1 is a call); a chat operator may have several rated periods.
-CREATE UNIQUE INDEX rating_call_root_user_udx ON audit.rating (interaction_parent_id, rated_user_id)
-    WHERE interaction_type = 1 AND rated_user_id IS NOT NULL;
 CREATE INDEX rating_domain_id_idx ON audit.rating (domain_id, id);
 CREATE INDEX rating_scorecard_idx ON audit.rating (scorecard_id);
 CREATE INDEX rating_snapshot_idx ON audit.rating (snapshot_id);
@@ -40,13 +35,17 @@ CREATE TABLE audit.rating_answer (
     rating_id    bigint NOT NULL REFERENCES audit.rating (id) ON DELETE CASCADE,
     criterion_id uuid NOT NULL,
     score        real NULL,
+    option_id    uuid NULL,
+    yes          boolean NULL,
     na           boolean NOT NULL DEFAULT false,
     comment      text NULL,
     updated_at   timestamptz NULL,
     -- no FK: rows copied from the engine may name deleted users
     updated_by   bigint NULL,
     PRIMARY KEY (rating_id, criterion_id),
-    CONSTRAINT rating_answer_state_check CHECK (na = (score IS NULL))
+    CONSTRAINT rating_answer_state_check CHECK (
+        CASE WHEN na THEN score IS NULL AND option_id IS NULL AND yes IS NULL ELSE score IS NOT NULL END
+        AND (option_id IS NULL OR yes IS NULL))
 );
 
 -- +goose Down

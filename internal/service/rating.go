@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"google.golang.org/grpc/codes"
-
 	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
@@ -13,8 +11,8 @@ import (
 	"github.com/webitel/webitel-audit/internal/store"
 )
 
-var errOwnInteraction = errors.New("you cannot rate an interaction you handled",
-	errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.rating.own_interaction"))
+// scorecardClass is the object class of ScorecardService, whose read right Create checks on the scorecard.
+const scorecardClass = "cc_audit_form"
 
 type RatingService struct {
 	store store.RatingStore
@@ -31,51 +29,37 @@ func (s *RatingService) Create(ctx context.Context, in *model.Rating) (*model.Ra
 		return nil, err
 	}
 
-	var owner model.InteractionOwner
-
-	//exhaustive:ignore
-	switch in.InteractionType {
-	case model.InteractionTypeCall:
-		owner, err = s.store.CallOwner(ctx, sess.DomainID, in.InteractionID)
-	case model.InteractionTypeChat:
-		owner, err = s.store.ChatOwner(ctx, sess.DomainID, in.InteractionID)
-	default:
-		err = model.ErrInteractionType
+	if !sess.CanAccess(scorecardClass, auth.ActionRead) {
+		return nil, errors.Wrap(auth.ErrPermission, errors.WithValue(auth.ValueClass, scorecardClass))
 	}
 
-	if err != nil {
-		return nil, err
+	var rbac *store.RBAC
+	if sess.RequiresRBAC(scorecardClass, auth.ActionRead) {
+		rbac = &store.RBAC{Roles: sess.ACLRoles()}
 	}
 
-	if owner.UserID == sess.UserID {
-		return nil, errOwnInteraction
-	}
-
-	in.InteractionParentID = owner.ParentID
-	in.InteractionCreatedAt = owner.CreatedAt
-	in.RatedUserID = owner.UserID
 	in.CreatedBy = sess.UserID
 	in.UpdatedBy = sess.UserID
 
-	return s.store.Create(ctx, sess.DomainID, in)
+	return s.store.Create(ctx, sess.DomainID, in, rbac)
 }
 
-func (s *RatingService) Read(ctx context.Context, id int64) (*model.RatingView, error) {
+func (s *RatingService) Get(ctx context.Context, id int64, fields []string) (*model.RatingView, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.store.Read(ctx, sess.DomainID, id, authorFilter(ctx, sess))
+	return s.store.Get(ctx, sess.DomainID, id, fields, authorFilter(ctx, sess))
 }
 
-func (s *RatingService) Search(ctx context.Context, params *model.RatingSearch) ([]*model.RatingView, bool, error) {
+func (s *RatingService) List(ctx context.Context, params *model.RatingSearch) ([]*model.RatingView, bool, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, false, err
 	}
 
-	return s.store.Search(ctx, sess.DomainID, params, authorFilter(ctx, sess))
+	return s.store.List(ctx, sess.DomainID, params, authorFilter(ctx, sess))
 }
 
 func (s *RatingService) Update(ctx context.Context, id int64, in *model.Rating, mask []string) (*model.RatingView, error) {

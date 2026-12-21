@@ -23,7 +23,7 @@ import (
 func realConnectError(t *testing.T) error {
 	t.Helper()
 
-	_, err := pgconn.Connect(context.Background(), "postgres://u:p@127.0.0.1:1/db?connect_timeout=1")
+	_, err := pgconn.Connect(t.Context(), "postgres://u:p@127.0.0.1:1/db?connect_timeout=1")
 	require.Error(t, err)
 
 	return err

@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"context"
 	"math"
 	"strings"
 	"testing"
@@ -238,7 +237,7 @@ func TestScorecardID(t *testing.T) {
 func TestIDOutOfInt32RangeNeverReachesStore(t *testing.T) {
 	// The mock has no expectations: any store call fails the test.
 	srv := NewScorecardServer(service.NewScorecardService(mocks.NewMockScorecardStore(gomock.NewController(t))))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 	id := int64(1)<<32 + 4 // int32(id) would be 4
 
 	_, err := srv.ReadScorecard(ctx, &auditv1.ReadScorecardRequest{Id: id})
@@ -256,7 +255,7 @@ func TestIDOutOfInt32RangeNeverReachesStore(t *testing.T) {
 func TestDeleteScorecardReturnsEmptyResponse(t *testing.T) {
 	m := mocks.NewMockScorecardStore(gomock.NewController(t))
 	srv := NewScorecardServer(service.NewScorecardService(m))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
 	m.EXPECT().Delete(ctx, int64(1), int32(4), gomock.Any()).Return(nil)
 
@@ -337,34 +336,39 @@ func TestSearchFieldsTakeProtoAndJSONNames(t *testing.T) {
 }
 
 func TestUpdateMask(t *testing.T) {
-	got, err := updateMaskFromProto([]string{
-		"name", "description", "enabled", "types", "teams", "items", "name",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, []string{
-		model.MaskName, model.MaskDescription, model.MaskEnabled, model.MaskTypes,
-		model.MaskTeams, model.MaskItems,
-	}, got)
+	tests := []struct {
+		name    string
+		paths   []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name:  "every_field_once",
+			paths: []string{"name", "description", "enabled", "types", "teams", "items", "name"},
+			want: []string{
+				model.MaskName, model.MaskDescription, model.MaskEnabled, model.MaskTypes, model.MaskTeams, model.MaskItems,
+			},
+		},
+		{name: "all", paths: []string{"*"}, want: model.MaskAll},
+		{name: "root_of_path", paths: []string{"items.[0].criterion.text", "name"}, want: []string{model.MaskItems, model.MaskName}},
+		{name: "output_only_ignored", paths: []string{"id", "editable", "createdAt", "name", "updated_by"}, want: []string{model.MaskName}},
+		{name: "nil", wantErr: true},
+		{name: "blank", paths: []string{""}, wantErr: true},
+		{name: "unknown", paths: []string{"secret"}, wantErr: true},
+		{name: "old_names", paths: []string{"archive", "archived", "criteria"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := updateMaskFromProto(tt.paths)
+			if tt.wantErr {
+				assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 
-	all, err := updateMaskFromProto([]string{"*"})
-	require.NoError(t, err)
-	assert.ElementsMatch(t, model.MaskAll, all)
+				return
+			}
 
-	for _, bad := range [][]string{
-		nil,
-		{""},
-		{"secret"},
-		{"id"},
-		{"editable"},
-		{"created_at"},
-		{"name", "updated_by"},
-		{"items.0.criterion"},
-		{"archive"},
-		{"archived"},
-		{"criteria"},
-	} {
-		_, err := updateMaskFromProto(bad)
-		assert.Equal(t, codes.InvalidArgument, errors.Code(err), bad)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.want, got)
+		})
 	}
 }
 
@@ -372,9 +376,9 @@ func TestUpdateMask(t *testing.T) {
 func TestUpdateScorecardBadMaskNeverReachesStore(t *testing.T) {
 	// The mock has no expectations: any store call fails the test.
 	srv := NewScorecardServer(service.NewScorecardService(mocks.NewMockScorecardStore(gomock.NewController(t))))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
-	for _, mask := range []*fieldmaskpb.FieldMask{nil, {}, {Paths: []string{"createdBy"}}} {
+	for _, mask := range []*fieldmaskpb.FieldMask{nil, {}, {Paths: []string{"nope"}}} {
 		_, err := srv.UpdateScorecard(ctx, &auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{}, UpdateMask: mask})
 		assert.Equal(t, codes.InvalidArgument, errors.Code(err), mask)
 	}
@@ -385,7 +389,7 @@ func TestUpdateScorecardBadMaskNeverReachesStore(t *testing.T) {
 func TestSearchScorecardsFrontendFields(t *testing.T) {
 	m := mocks.NewMockScorecardStore(gomock.NewController(t))
 	srv := NewScorecardServer(service.NewScorecardService(m))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
 	fields := []string{
 		"id", "editable", "id", "name", "description", "created_at", "created_by", "updated_at", "updated_by", "enabled",
