@@ -19,11 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RatingService_CreateRating_FullMethodName  = "/webitel.audit.v1.RatingService/CreateRating"
-	RatingService_SearchRatings_FullMethodName = "/webitel.audit.v1.RatingService/SearchRatings"
-	RatingService_ReadRating_FullMethodName    = "/webitel.audit.v1.RatingService/ReadRating"
-	RatingService_UpdateRating_FullMethodName  = "/webitel.audit.v1.RatingService/UpdateRating"
-	RatingService_DeleteRating_FullMethodName  = "/webitel.audit.v1.RatingService/DeleteRating"
+	RatingService_CreateRating_FullMethodName = "/webitel.audit.v1.RatingService/CreateRating"
+	RatingService_ListRatings_FullMethodName  = "/webitel.audit.v1.RatingService/ListRatings"
+	RatingService_GetRating_FullMethodName    = "/webitel.audit.v1.RatingService/GetRating"
+	RatingService_UpdateRating_FullMethodName = "/webitel.audit.v1.RatingService/UpdateRating"
+	RatingService_DeleteRating_FullMethodName = "/webitel.audit.v1.RatingService/DeleteRating"
 )
 
 // RatingServiceClient is the client API for RatingService service.
@@ -35,9 +35,9 @@ type RatingServiceClient interface {
 	// CreateRating rates a call or a chat. The rating keeps the scorecard items it was made with,
 	// so later scorecard changes alter neither its items nor its score.
 	CreateRating(ctx context.Context, in *CreateRatingRequest, opts ...grpc.CallOption) (*CreateRatingResponse, error)
-	SearchRatings(ctx context.Context, in *SearchRatingsRequest, opts ...grpc.CallOption) (*SearchRatingsResponse, error)
-	ReadRating(ctx context.Context, in *ReadRatingRequest, opts ...grpc.CallOption) (*ReadRatingResponse, error)
-	// UpdateRating changes the fields listed in update_mask; the score is recalculated on the rating's own items, and
+	ListRatings(ctx context.Context, in *ListRatingsRequest, opts ...grpc.CallOption) (*ListRatingsResponse, error)
+	GetRating(ctx context.Context, in *GetRatingRequest, opts ...grpc.CallOption) (*GetRatingResponse, error)
+	// UpdateRating changes the fields listed in x_json_mask; the score is recalculated on the rating's own items, and
 	// only when the answers change.
 	UpdateRating(ctx context.Context, in *UpdateRatingRequest, opts ...grpc.CallOption) (*UpdateRatingResponse, error)
 	// DeleteRating deletes the rating permanently; the scorecard stays not editable.
@@ -62,20 +62,20 @@ func (c *ratingServiceClient) CreateRating(ctx context.Context, in *CreateRating
 	return out, nil
 }
 
-func (c *ratingServiceClient) SearchRatings(ctx context.Context, in *SearchRatingsRequest, opts ...grpc.CallOption) (*SearchRatingsResponse, error) {
+func (c *ratingServiceClient) ListRatings(ctx context.Context, in *ListRatingsRequest, opts ...grpc.CallOption) (*ListRatingsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SearchRatingsResponse)
-	err := c.cc.Invoke(ctx, RatingService_SearchRatings_FullMethodName, in, out, cOpts...)
+	out := new(ListRatingsResponse)
+	err := c.cc.Invoke(ctx, RatingService_ListRatings_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *ratingServiceClient) ReadRating(ctx context.Context, in *ReadRatingRequest, opts ...grpc.CallOption) (*ReadRatingResponse, error) {
+func (c *ratingServiceClient) GetRating(ctx context.Context, in *GetRatingRequest, opts ...grpc.CallOption) (*GetRatingResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReadRatingResponse)
-	err := c.cc.Invoke(ctx, RatingService_ReadRating_FullMethodName, in, out, cOpts...)
+	out := new(GetRatingResponse)
+	err := c.cc.Invoke(ctx, RatingService_GetRating_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -111,9 +111,9 @@ type RatingServiceServer interface {
 	// CreateRating rates a call or a chat. The rating keeps the scorecard items it was made with,
 	// so later scorecard changes alter neither its items nor its score.
 	CreateRating(context.Context, *CreateRatingRequest) (*CreateRatingResponse, error)
-	SearchRatings(context.Context, *SearchRatingsRequest) (*SearchRatingsResponse, error)
-	ReadRating(context.Context, *ReadRatingRequest) (*ReadRatingResponse, error)
-	// UpdateRating changes the fields listed in update_mask; the score is recalculated on the rating's own items, and
+	ListRatings(context.Context, *ListRatingsRequest) (*ListRatingsResponse, error)
+	GetRating(context.Context, *GetRatingRequest) (*GetRatingResponse, error)
+	// UpdateRating changes the fields listed in x_json_mask; the score is recalculated on the rating's own items, and
 	// only when the answers change.
 	UpdateRating(context.Context, *UpdateRatingRequest) (*UpdateRatingResponse, error)
 	// DeleteRating deletes the rating permanently; the scorecard stays not editable.
@@ -131,11 +131,11 @@ type UnimplementedRatingServiceServer struct{}
 func (UnimplementedRatingServiceServer) CreateRating(context.Context, *CreateRatingRequest) (*CreateRatingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateRating not implemented")
 }
-func (UnimplementedRatingServiceServer) SearchRatings(context.Context, *SearchRatingsRequest) (*SearchRatingsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SearchRatings not implemented")
+func (UnimplementedRatingServiceServer) ListRatings(context.Context, *ListRatingsRequest) (*ListRatingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRatings not implemented")
 }
-func (UnimplementedRatingServiceServer) ReadRating(context.Context, *ReadRatingRequest) (*ReadRatingResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReadRating not implemented")
+func (UnimplementedRatingServiceServer) GetRating(context.Context, *GetRatingRequest) (*GetRatingResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetRating not implemented")
 }
 func (UnimplementedRatingServiceServer) UpdateRating(context.Context, *UpdateRatingRequest) (*UpdateRatingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateRating not implemented")
@@ -182,38 +182,38 @@ func _RatingService_CreateRating_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RatingService_SearchRatings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SearchRatingsRequest)
+func _RatingService_ListRatings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRatingsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RatingServiceServer).SearchRatings(ctx, in)
+		return srv.(RatingServiceServer).ListRatings(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RatingService_SearchRatings_FullMethodName,
+		FullMethod: RatingService_ListRatings_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RatingServiceServer).SearchRatings(ctx, req.(*SearchRatingsRequest))
+		return srv.(RatingServiceServer).ListRatings(ctx, req.(*ListRatingsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RatingService_ReadRating_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReadRatingRequest)
+func _RatingService_GetRating_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRatingRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RatingServiceServer).ReadRating(ctx, in)
+		return srv.(RatingServiceServer).GetRating(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RatingService_ReadRating_FullMethodName,
+		FullMethod: RatingService_GetRating_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RatingServiceServer).ReadRating(ctx, req.(*ReadRatingRequest))
+		return srv.(RatingServiceServer).GetRating(ctx, req.(*GetRatingRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -266,12 +266,12 @@ var RatingService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RatingService_CreateRating_Handler,
 		},
 		{
-			MethodName: "SearchRatings",
-			Handler:    _RatingService_SearchRatings_Handler,
+			MethodName: "ListRatings",
+			Handler:    _RatingService_ListRatings_Handler,
 		},
 		{
-			MethodName: "ReadRating",
-			Handler:    _RatingService_ReadRating_Handler,
+			MethodName: "GetRating",
+			Handler:    _RatingService_GetRating_Handler,
 		},
 		{
 			MethodName: "UpdateRating",

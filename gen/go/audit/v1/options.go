@@ -108,10 +108,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"SearchRatings": WebitelMethod{
+			"ListRatings": WebitelMethod{
 				Access: 1,
-				Input:  "SearchRatingsRequest",
-				Output: "SearchRatingsResponse",
+				Input:  "ListRatingsRequest",
+				Output: "ListRatingsResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/ratings",
@@ -119,10 +119,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"ReadRating": WebitelMethod{
+			"GetRating": WebitelMethod{
 				Access: 1,
-				Input:  "ReadRatingRequest",
-				Output: "ReadRatingResponse",
+				Input:  "GetRatingRequest",
+				Output: "GetRatingResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/ratings/{id}",

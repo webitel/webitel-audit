@@ -13,7 +13,6 @@ import (
 	context "context"
 	reflect "reflect"
 
-	uuid "github.com/google/uuid"
 	model "github.com/webitel/webitel-audit/internal/model"
 	store "github.com/webitel/webitel-audit/internal/store"
 	gomock "go.uber.org/mock/gomock"
@@ -43,49 +42,19 @@ func (m *MockRatingStore) EXPECT() *MockRatingStoreMockRecorder {
 	return m.recorder
 }
 
-// CallOwner mocks base method.
-func (m *MockRatingStore) CallOwner(ctx context.Context, domainID int64, callID uuid.UUID) (model.InteractionOwner, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CallOwner", ctx, domainID, callID)
-	ret0, _ := ret[0].(model.InteractionOwner)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// CallOwner indicates an expected call of CallOwner.
-func (mr *MockRatingStoreMockRecorder) CallOwner(ctx, domainID, callID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CallOwner", reflect.TypeOf((*MockRatingStore)(nil).CallOwner), ctx, domainID, callID)
-}
-
-// ChatOwner mocks base method.
-func (m *MockRatingStore) ChatOwner(ctx context.Context, domainID int64, periodID uuid.UUID) (model.InteractionOwner, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ChatOwner", ctx, domainID, periodID)
-	ret0, _ := ret[0].(model.InteractionOwner)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// ChatOwner indicates an expected call of ChatOwner.
-func (mr *MockRatingStoreMockRecorder) ChatOwner(ctx, domainID, periodID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ChatOwner", reflect.TypeOf((*MockRatingStore)(nil).ChatOwner), ctx, domainID, periodID)
-}
-
 // Create mocks base method.
-func (m *MockRatingStore) Create(ctx context.Context, domainID int64, in *model.Rating) (*model.RatingView, error) {
+func (m *MockRatingStore) Create(ctx context.Context, domainID int64, in *model.Rating, rbac *store.RBAC) (*model.RatingView, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Create", ctx, domainID, in)
+	ret := m.ctrl.Call(m, "Create", ctx, domainID, in, rbac)
 	ret0, _ := ret[0].(*model.RatingView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Create indicates an expected call of Create.
-func (mr *MockRatingStoreMockRecorder) Create(ctx, domainID, in any) *gomock.Call {
+func (mr *MockRatingStoreMockRecorder) Create(ctx, domainID, in, rbac any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockRatingStore)(nil).Create), ctx, domainID, in)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockRatingStore)(nil).Create), ctx, domainID, in, rbac)
 }
 
 // Delete mocks base method.
@@ -103,35 +72,35 @@ func (mr *MockRatingStoreMockRecorder) Delete(ctx, domainID, id, author any) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockRatingStore)(nil).Delete), ctx, domainID, id, author)
 }
 
-// Read mocks base method.
-func (m *MockRatingStore) Read(ctx context.Context, domainID, id int64, author *store.AuthorFilter) (*model.RatingView, error) {
+// Get mocks base method.
+func (m *MockRatingStore) Get(ctx context.Context, domainID, id int64, fields []string, author *store.AuthorFilter) (*model.RatingView, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Read", ctx, domainID, id, author)
+	ret := m.ctrl.Call(m, "Get", ctx, domainID, id, fields, author)
 	ret0, _ := ret[0].(*model.RatingView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
-// Read indicates an expected call of Read.
-func (mr *MockRatingStoreMockRecorder) Read(ctx, domainID, id, author any) *gomock.Call {
+// Get indicates an expected call of Get.
+func (mr *MockRatingStoreMockRecorder) Get(ctx, domainID, id, fields, author any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Read", reflect.TypeOf((*MockRatingStore)(nil).Read), ctx, domainID, id, author)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockRatingStore)(nil).Get), ctx, domainID, id, fields, author)
 }
 
-// Search mocks base method.
-func (m *MockRatingStore) Search(ctx context.Context, domainID int64, params *model.RatingSearch, author *store.AuthorFilter) ([]*model.RatingView, bool, error) {
+// List mocks base method.
+func (m *MockRatingStore) List(ctx context.Context, domainID int64, params *model.RatingSearch, author *store.AuthorFilter) ([]*model.RatingView, bool, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Search", ctx, domainID, params, author)
+	ret := m.ctrl.Call(m, "List", ctx, domainID, params, author)
 	ret0, _ := ret[0].([]*model.RatingView)
 	ret1, _ := ret[1].(bool)
 	ret2, _ := ret[2].(error)
 	return ret0, ret1, ret2
 }
 
-// Search indicates an expected call of Search.
-func (mr *MockRatingStoreMockRecorder) Search(ctx, domainID, params, author any) *gomock.Call {
+// List indicates an expected call of List.
+func (mr *MockRatingStoreMockRecorder) List(ctx, domainID, params, author any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Search", reflect.TypeOf((*MockRatingStore)(nil).Search), ctx, domainID, params, author)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockRatingStore)(nil).List), ctx, domainID, params, author)
 }
 
 // Update mocks base method.

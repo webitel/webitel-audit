@@ -12,8 +12,6 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
-	wrapperspb "google.golang.org/protobuf/types/known/wrapperspb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -26,59 +24,55 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// InteractionKey identifies one evaluated interaction.
-type InteractionKey struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Type  InteractionType        `protobuf:"varint,1,opt,name=type,proto3,enum=webitel.audit.v1.InteractionType" json:"type,omitempty"`
-	// Unique only within type. Call: the id of the operator's call leg. Chat: the id of the operator's period in the
-	// thread (a transferred chat has one period per operator).
-	Id            string `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
+type ScoreUnit int32
 
-func (x *InteractionKey) Reset() {
-	*x = InteractionKey{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
+const (
+	ScoreUnit_SCORE_UNIT_UNSPECIFIED ScoreUnit = 0
+	// Percent of the maximum.
+	ScoreUnit_SCORE_UNIT_PERCENT ScoreUnit = 1
+	// Weighted sum of the scores: the maximum is 0 or below.
+	ScoreUnit_SCORE_UNIT_POINTS ScoreUnit = 2
+)
 
-func (x *InteractionKey) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*InteractionKey) ProtoMessage() {}
-
-func (x *InteractionKey) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
+// Enum value maps for ScoreUnit.
+var (
+	ScoreUnit_name = map[int32]string{
+		0: "SCORE_UNIT_UNSPECIFIED",
+		1: "SCORE_UNIT_PERCENT",
+		2: "SCORE_UNIT_POINTS",
 	}
-	return mi.MessageOf(x)
+	ScoreUnit_value = map[string]int32{
+		"SCORE_UNIT_UNSPECIFIED": 0,
+		"SCORE_UNIT_PERCENT":     1,
+		"SCORE_UNIT_POINTS":      2,
+	}
+)
+
+func (x ScoreUnit) Enum() *ScoreUnit {
+	p := new(ScoreUnit)
+	*p = x
+	return p
 }
 
-// Deprecated: Use InteractionKey.ProtoReflect.Descriptor instead.
-func (*InteractionKey) Descriptor() ([]byte, []int) {
+func (x ScoreUnit) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScoreUnit) Descriptor() protoreflect.EnumDescriptor {
+	return file_webitel_audit_v1_rating_proto_enumTypes[0].Descriptor()
+}
+
+func (ScoreUnit) Type() protoreflect.EnumType {
+	return &file_webitel_audit_v1_rating_proto_enumTypes[0]
+}
+
+func (x ScoreUnit) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScoreUnit.Descriptor instead.
+func (ScoreUnit) EnumDescriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *InteractionKey) GetType() InteractionType {
-	if x != nil {
-		return x.Type
-	}
-	return InteractionType_INTERACTION_TYPE_UNSPECIFIED
-}
-
-func (x *InteractionKey) GetId() string {
-	if x != nil {
-		return x.Id
-	}
-	return ""
 }
 
 type Rating struct {
@@ -93,23 +87,25 @@ type Rating struct {
 	UpdatedAt int64 `protobuf:"varint,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Output only.
 	UpdatedBy *Lookup `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	// On input only id is read. Set on create only.
+	// Required. Immutable. Scorecard the rating is made with; on input only id is read.
 	Scorecard *Lookup `protobuf:"bytes,6,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
-	// Set on create only.
-	Interaction *InteractionKey `protobuf:"bytes,7,opt,name=interaction,proto3" json:"interaction,omitempty"`
-	// Output only. Unix ms when the rated call leg or the operator's chat period started.
-	InteractionCreatedAt int64 `protobuf:"varint,8,opt,name=interaction_created_at,json=interactionCreatedAt,proto3" json:"interaction_created_at,omitempty"`
+	// Required. Immutable. Id of the rated interaction.
+	InteractionId string `protobuf:"bytes,7,opt,name=interaction_id,json=interactionId,proto3" json:"interaction_id,omitempty"`
 	// One answer per criterion; a criterion without an answer is not answered, an error only for a required one.
-	// Search returns it only when listed in fields.
+	// List returns it only when listed in fields.
 	Answers []*Answer `protobuf:"bytes,9,rep,name=answers,proto3" json:"answers,omitempty"`
 	Comment string    `protobuf:"bytes,10,opt,name=comment,proto3" json:"comment,omitempty"`
-	// Output only. Scorecard items the rating was made with (its snapshot); Search returns it only when listed in fields.
+	// Output only. Scorecard items the rating was made with (its snapshot); List returns it only when listed in fields.
 	Items []*Item `protobuf:"bytes,11,rep,name=items,proto3" json:"items,omitempty"`
-	// Output only. Percent of the maximum of the answered required criteria, not below 0; the raw sum when that
-	// maximum is 0; 0 after a critical violation.
-	ScoreRequired *wrapperspb.FloatValue `protobuf:"bytes,12,opt,name=score_required,json=scoreRequired,proto3" json:"score_required,omitempty"`
+	// Output only. Score of the answered required criteria, in score_required_unit; not below 0 in percent;
+	// 0 percent after a critical violation. Unset when the scorecard has no such criteria.
+	ScoreRequired *float32 `protobuf:"fixed32,12,opt,name=score_required,json=scoreRequired,proto3,oneof" json:"score_required,omitempty"`
+	// Output only.
+	ScoreRequiredUnit ScoreUnit `protobuf:"varint,17,opt,name=score_required_unit,json=scoreRequiredUnit,proto3,enum=webitel.audit.v1.ScoreUnit" json:"score_required_unit,omitempty"`
 	// Output only. The same for the optional criteria.
-	ScoreOptional *wrapperspb.FloatValue `protobuf:"bytes,13,opt,name=score_optional,json=scoreOptional,proto3" json:"score_optional,omitempty"`
+	ScoreOptional *float32 `protobuf:"fixed32,13,opt,name=score_optional,json=scoreOptional,proto3,oneof" json:"score_optional,omitempty"`
+	// Output only.
+	ScoreOptionalUnit ScoreUnit `protobuf:"varint,18,opt,name=score_optional_unit,json=scoreOptionalUnit,proto3,enum=webitel.audit.v1.ScoreUnit" json:"score_optional_unit,omitempty"`
 	// Output only. Number of "yes" answers.
 	SelectYesCount int64 `protobuf:"varint,14,opt,name=select_yes_count,json=selectYesCount,proto3" json:"select_yes_count,omitempty"`
 	// Output only. Number of "yes" answers to critical criteria.
@@ -122,7 +118,7 @@ type Rating struct {
 
 func (x *Rating) Reset() {
 	*x = Rating{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[1]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -134,7 +130,7 @@ func (x *Rating) String() string {
 func (*Rating) ProtoMessage() {}
 
 func (x *Rating) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[1]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -147,7 +143,7 @@ func (x *Rating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rating.ProtoReflect.Descriptor instead.
 func (*Rating) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{1}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Rating) GetId() int64 {
@@ -192,18 +188,11 @@ func (x *Rating) GetScorecard() *Lookup {
 	return nil
 }
 
-func (x *Rating) GetInteraction() *InteractionKey {
+func (x *Rating) GetInteractionId() string {
 	if x != nil {
-		return x.Interaction
+		return x.InteractionId
 	}
-	return nil
-}
-
-func (x *Rating) GetInteractionCreatedAt() int64 {
-	if x != nil {
-		return x.InteractionCreatedAt
-	}
-	return 0
+	return ""
 }
 
 func (x *Rating) GetAnswers() []*Answer {
@@ -227,18 +216,32 @@ func (x *Rating) GetItems() []*Item {
 	return nil
 }
 
-func (x *Rating) GetScoreRequired() *wrapperspb.FloatValue {
-	if x != nil {
-		return x.ScoreRequired
+func (x *Rating) GetScoreRequired() float32 {
+	if x != nil && x.ScoreRequired != nil {
+		return *x.ScoreRequired
 	}
-	return nil
+	return 0
 }
 
-func (x *Rating) GetScoreOptional() *wrapperspb.FloatValue {
+func (x *Rating) GetScoreRequiredUnit() ScoreUnit {
 	if x != nil {
-		return x.ScoreOptional
+		return x.ScoreRequiredUnit
 	}
-	return nil
+	return ScoreUnit_SCORE_UNIT_UNSPECIFIED
+}
+
+func (x *Rating) GetScoreOptional() float32 {
+	if x != nil && x.ScoreOptional != nil {
+		return *x.ScoreOptional
+	}
+	return 0
+}
+
+func (x *Rating) GetScoreOptionalUnit() ScoreUnit {
+	if x != nil {
+		return x.ScoreOptionalUnit
+	}
+	return ScoreUnit_SCORE_UNIT_UNSPECIFIED
 }
 
 func (x *Rating) GetSelectYesCount() int64 {
@@ -265,11 +268,15 @@ func (x *Rating) GetRatedUser() *Lookup {
 type Answer struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	CriterionId string                 `protobuf:"bytes,1,opt,name=criterion_id,json=criterionId,proto3" json:"criterion_id,omitempty"`
-	// Score: a value of its scale; choice: the score of the picked option; yes: 0 or 1. -15 to 15.
-	// Unset with na false means not answered.
-	Score *wrapperspb.FloatValue `protobuf:"bytes,2,opt,name=score,proto3" json:"score,omitempty"`
-	// Not applicable: only for a criterion with allow_na; out of the score and its maximum.
-	Na bool `protobuf:"varint,3,opt,name=na,proto3" json:"na,omitempty"`
+	// Nothing set means not answered.
+	//
+	// Types that are valid to be assigned to Value:
+	//
+	//	*Answer_Score
+	//	*Answer_OptionId
+	//	*Answer_Yes
+	//	*Answer_Na
+	Value isAnswer_Value `protobuf_oneof:"value"`
 	// Required for a score at or below the comment threshold, a picked option with comment_required and a "yes" to a
 	// criterion with comment_required; refused without an answer.
 	Comment string `protobuf:"bytes,4,opt,name=comment,proto3" json:"comment,omitempty"`
@@ -283,7 +290,7 @@ type Answer struct {
 
 func (x *Answer) Reset() {
 	*x = Answer{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[2]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +302,7 @@ func (x *Answer) String() string {
 func (*Answer) ProtoMessage() {}
 
 func (x *Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[2]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +315,7 @@ func (x *Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Answer.ProtoReflect.Descriptor instead.
 func (*Answer) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{2}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Answer) GetCriterionId() string {
@@ -318,16 +325,45 @@ func (x *Answer) GetCriterionId() string {
 	return ""
 }
 
-func (x *Answer) GetScore() *wrapperspb.FloatValue {
+func (x *Answer) GetValue() isAnswer_Value {
 	if x != nil {
-		return x.Score
+		return x.Value
 	}
 	return nil
 }
 
+func (x *Answer) GetScore() float32 {
+	if x != nil {
+		if x, ok := x.Value.(*Answer_Score); ok {
+			return x.Score
+		}
+	}
+	return 0
+}
+
+func (x *Answer) GetOptionId() string {
+	if x != nil {
+		if x, ok := x.Value.(*Answer_OptionId); ok {
+			return x.OptionId
+		}
+	}
+	return ""
+}
+
+func (x *Answer) GetYes() bool {
+	if x != nil {
+		if x, ok := x.Value.(*Answer_Yes); ok {
+			return x.Yes
+		}
+	}
+	return false
+}
+
 func (x *Answer) GetNa() bool {
 	if x != nil {
-		return x.Na
+		if x, ok := x.Value.(*Answer_Na); ok {
+			return x.Na
+		}
 	}
 	return false
 }
@@ -353,6 +389,38 @@ func (x *Answer) GetUpdatedBy() *Lookup {
 	return nil
 }
 
+type isAnswer_Value interface {
+	isAnswer_Value()
+}
+
+type Answer_Score struct {
+	// Score criterion: a value of its scale. -15 to 15.
+	Score float32 `protobuf:"fixed32,2,opt,name=score,proto3,oneof"`
+}
+
+type Answer_OptionId struct {
+	// Choice criterion: the picked option.
+	OptionId string `protobuf:"bytes,7,opt,name=option_id,json=optionId,proto3,oneof"`
+}
+
+type Answer_Yes struct {
+	// Yes criterion: true is yes, false is no.
+	Yes bool `protobuf:"varint,8,opt,name=yes,proto3,oneof"`
+}
+
+type Answer_Na struct {
+	// Not applicable: only for a criterion with allow_na; out of the score and its maximum.
+	Na bool `protobuf:"varint,3,opt,name=na,proto3,oneof"`
+}
+
+func (*Answer_Score) isAnswer_Value() {}
+
+func (*Answer_OptionId) isAnswer_Value() {}
+
+func (*Answer_Yes) isAnswer_Value() {}
+
+func (*Answer_Na) isAnswer_Value() {}
+
 type CreateRatingRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Rating        *Rating                `protobuf:"bytes,1,opt,name=rating,proto3" json:"rating,omitempty"`
@@ -362,7 +430,7 @@ type CreateRatingRequest struct {
 
 func (x *CreateRatingRequest) Reset() {
 	*x = CreateRatingRequest{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[3]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +442,7 @@ func (x *CreateRatingRequest) String() string {
 func (*CreateRatingRequest) ProtoMessage() {}
 
 func (x *CreateRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[3]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +455,7 @@ func (x *CreateRatingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRatingRequest.ProtoReflect.Descriptor instead.
 func (*CreateRatingRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{3}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CreateRatingRequest) GetRating() *Rating {
@@ -397,28 +465,30 @@ func (x *CreateRatingRequest) GetRating() *Rating {
 	return nil
 }
 
-type ReadRatingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+type GetRatingRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Fields to return. Empty returns every field.
+	Fields        []string `protobuf:"bytes,2,rep,name=fields,proto3" json:"fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadRatingRequest) Reset() {
-	*x = ReadRatingRequest{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[4]
+func (x *GetRatingRequest) Reset() {
+	*x = GetRatingRequest{}
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadRatingRequest) String() string {
+func (x *GetRatingRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadRatingRequest) ProtoMessage() {}
+func (*GetRatingRequest) ProtoMessage() {}
 
-func (x *ReadRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[4]
+func (x *GetRatingRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,16 +499,23 @@ func (x *ReadRatingRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadRatingRequest.ProtoReflect.Descriptor instead.
-func (*ReadRatingRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{4}
+// Deprecated: Use GetRatingRequest.ProtoReflect.Descriptor instead.
+func (*GetRatingRequest) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *ReadRatingRequest) GetId() int64 {
+func (x *GetRatingRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
+}
+
+func (x *GetRatingRequest) GetFields() []string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
 }
 
 type UpdateRatingRequest struct {
@@ -446,14 +523,14 @@ type UpdateRatingRequest struct {
 	Id     int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Rating *Rating                `protobuf:"bytes,2,opt,name=rating,proto3" json:"rating,omitempty"`
 	// Fields of the rating to change: answers, comment; "*" is all of them. Required: an empty mask is rejected.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	XJsonMask     []string `protobuf:"bytes,3,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateRatingRequest) Reset() {
 	*x = UpdateRatingRequest{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[5]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -465,7 +542,7 @@ func (x *UpdateRatingRequest) String() string {
 func (*UpdateRatingRequest) ProtoMessage() {}
 
 func (x *UpdateRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[5]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -478,7 +555,7 @@ func (x *UpdateRatingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRatingRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRatingRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{5}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *UpdateRatingRequest) GetId() int64 {
@@ -495,9 +572,9 @@ func (x *UpdateRatingRequest) GetRating() *Rating {
 	return nil
 }
 
-func (x *UpdateRatingRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdateRatingRequest) GetXJsonMask() []string {
 	if x != nil {
-		return x.UpdateMask
+		return x.XJsonMask
 	}
 	return nil
 }
@@ -511,7 +588,7 @@ type DeleteRatingRequest struct {
 
 func (x *DeleteRatingRequest) Reset() {
 	*x = DeleteRatingRequest{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[6]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -523,7 +600,7 @@ func (x *DeleteRatingRequest) String() string {
 func (*DeleteRatingRequest) ProtoMessage() {}
 
 func (x *DeleteRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[6]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -536,7 +613,7 @@ func (x *DeleteRatingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRatingRequest.ProtoReflect.Descriptor instead.
 func (*DeleteRatingRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{6}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DeleteRatingRequest) GetId() int64 {
@@ -555,7 +632,7 @@ type CreateRatingResponse struct {
 
 func (x *CreateRatingResponse) Reset() {
 	*x = CreateRatingResponse{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -567,7 +644,7 @@ func (x *CreateRatingResponse) String() string {
 func (*CreateRatingResponse) ProtoMessage() {}
 
 func (x *CreateRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -580,7 +657,7 @@ func (x *CreateRatingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRatingResponse.ProtoReflect.Descriptor instead.
 func (*CreateRatingResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{7}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CreateRatingResponse) GetRating() *Rating {
@@ -590,28 +667,28 @@ func (x *CreateRatingResponse) GetRating() *Rating {
 	return nil
 }
 
-type ReadRatingResponse struct {
+type GetRatingResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Rating        *Rating                `protobuf:"bytes,1,opt,name=rating,proto3" json:"rating,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadRatingResponse) Reset() {
-	*x = ReadRatingResponse{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[8]
+func (x *GetRatingResponse) Reset() {
+	*x = GetRatingResponse{}
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadRatingResponse) String() string {
+func (x *GetRatingResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadRatingResponse) ProtoMessage() {}
+func (*GetRatingResponse) ProtoMessage() {}
 
-func (x *ReadRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[8]
+func (x *GetRatingResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -622,12 +699,12 @@ func (x *ReadRatingResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadRatingResponse.ProtoReflect.Descriptor instead.
-func (*ReadRatingResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{8}
+// Deprecated: Use GetRatingResponse.ProtoReflect.Descriptor instead.
+func (*GetRatingResponse) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *ReadRatingResponse) GetRating() *Rating {
+func (x *GetRatingResponse) GetRating() *Rating {
 	if x != nil {
 		return x.Rating
 	}
@@ -643,7 +720,7 @@ type UpdateRatingResponse struct {
 
 func (x *UpdateRatingResponse) Reset() {
 	*x = UpdateRatingResponse{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[9]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -655,7 +732,7 @@ func (x *UpdateRatingResponse) String() string {
 func (*UpdateRatingResponse) ProtoMessage() {}
 
 func (x *UpdateRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[9]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -668,7 +745,7 @@ func (x *UpdateRatingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRatingResponse.ProtoReflect.Descriptor instead.
 func (*UpdateRatingResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{9}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *UpdateRatingResponse) GetRating() *Rating {
@@ -686,7 +763,7 @@ type DeleteRatingResponse struct {
 
 func (x *DeleteRatingResponse) Reset() {
 	*x = DeleteRatingResponse{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -698,7 +775,7 @@ func (x *DeleteRatingResponse) String() string {
 func (*DeleteRatingResponse) ProtoMessage() {}
 
 func (x *DeleteRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -711,10 +788,10 @@ func (x *DeleteRatingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteRatingResponse.ProtoReflect.Descriptor instead.
 func (*DeleteRatingResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{10}
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{9}
 }
 
-type SearchRatingsRequest struct {
+type ListRatingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Page number, starting from 1. Empty returns the first page.
 	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
@@ -729,36 +806,32 @@ type SearchRatingsRequest struct {
 	// only when listed; with either of them, size is at most 50.
 	Fields []string `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
 	// Each id list takes at most 100 values; to match more, send several requests.
-	Ids   []int64           `protobuf:"varint,6,rep,packed,name=ids,proto3" json:"ids,omitempty"`
-	Types []InteractionType `protobuf:"varint,7,rep,packed,name=types,proto3,enum=webitel.audit.v1.InteractionType" json:"types,omitempty"`
-	// InteractionKey.id values.
+	Ids            []int64  `protobuf:"varint,6,rep,packed,name=ids,proto3" json:"ids,omitempty"`
 	InteractionIds []string `protobuf:"bytes,8,rep,name=interaction_ids,json=interactionIds,proto3" json:"interaction_ids,omitempty"`
 	ScorecardIds   []int64  `protobuf:"varint,9,rep,packed,name=scorecard_ids,json=scorecardIds,proto3" json:"scorecard_ids,omitempty"`
 	// User ids of the rated agents.
 	RatedUserIds []int64 `protobuf:"varint,10,rep,packed,name=rated_user_ids,json=ratedUserIds,proto3" json:"rated_user_ids,omitempty"`
-	// Unix ms, inclusive; 0 = unbounded.
-	CreatedAtFrom int64 `protobuf:"varint,11,opt,name=created_at_from,json=createdAtFrom,proto3" json:"created_at_from,omitempty"`
-	// Unix ms, inclusive; 0 = unbounded.
-	CreatedAtTo   int64 `protobuf:"varint,12,opt,name=created_at_to,json=createdAtTo,proto3" json:"created_at_to,omitempty"`
+	// Creation time, Unix ms: from is inclusive, to is exclusive. An unset bound is open.
+	CreatedAt     *Range `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchRatingsRequest) Reset() {
-	*x = SearchRatingsRequest{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[11]
+func (x *ListRatingsRequest) Reset() {
+	*x = ListRatingsRequest{}
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchRatingsRequest) String() string {
+func (x *ListRatingsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchRatingsRequest) ProtoMessage() {}
+func (*ListRatingsRequest) ProtoMessage() {}
 
-func (x *SearchRatingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[11]
+func (x *ListRatingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -769,96 +842,82 @@ func (x *SearchRatingsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchRatingsRequest.ProtoReflect.Descriptor instead.
-func (*SearchRatingsRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{11}
+// Deprecated: Use ListRatingsRequest.ProtoReflect.Descriptor instead.
+func (*ListRatingsRequest) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *SearchRatingsRequest) GetPage() int32 {
+func (x *ListRatingsRequest) GetPage() int32 {
 	if x != nil {
 		return x.Page
 	}
 	return 0
 }
 
-func (x *SearchRatingsRequest) GetSize() int32 {
+func (x *ListRatingsRequest) GetSize() int32 {
 	if x != nil {
 		return x.Size
 	}
 	return 0
 }
 
-func (x *SearchRatingsRequest) GetQ() string {
+func (x *ListRatingsRequest) GetQ() string {
 	if x != nil {
 		return x.Q
 	}
 	return ""
 }
 
-func (x *SearchRatingsRequest) GetSort() string {
+func (x *ListRatingsRequest) GetSort() string {
 	if x != nil {
 		return x.Sort
 	}
 	return ""
 }
 
-func (x *SearchRatingsRequest) GetFields() []string {
+func (x *ListRatingsRequest) GetFields() []string {
 	if x != nil {
 		return x.Fields
 	}
 	return nil
 }
 
-func (x *SearchRatingsRequest) GetIds() []int64 {
+func (x *ListRatingsRequest) GetIds() []int64 {
 	if x != nil {
 		return x.Ids
 	}
 	return nil
 }
 
-func (x *SearchRatingsRequest) GetTypes() []InteractionType {
-	if x != nil {
-		return x.Types
-	}
-	return nil
-}
-
-func (x *SearchRatingsRequest) GetInteractionIds() []string {
+func (x *ListRatingsRequest) GetInteractionIds() []string {
 	if x != nil {
 		return x.InteractionIds
 	}
 	return nil
 }
 
-func (x *SearchRatingsRequest) GetScorecardIds() []int64 {
+func (x *ListRatingsRequest) GetScorecardIds() []int64 {
 	if x != nil {
 		return x.ScorecardIds
 	}
 	return nil
 }
 
-func (x *SearchRatingsRequest) GetRatedUserIds() []int64 {
+func (x *ListRatingsRequest) GetRatedUserIds() []int64 {
 	if x != nil {
 		return x.RatedUserIds
 	}
 	return nil
 }
 
-func (x *SearchRatingsRequest) GetCreatedAtFrom() int64 {
+func (x *ListRatingsRequest) GetCreatedAt() *Range {
 	if x != nil {
-		return x.CreatedAtFrom
+		return x.CreatedAt
 	}
-	return 0
+	return nil
 }
 
-func (x *SearchRatingsRequest) GetCreatedAtTo() int64 {
-	if x != nil {
-		return x.CreatedAtTo
-	}
-	return 0
-}
-
-type SearchRatingsResponse struct {
+type ListRatingsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Next          bool                   `protobuf:"varint,1,opt,name=next,proto3" json:"next,omitempty"`
 	Items         []*Rating              `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
@@ -866,21 +925,21 @@ type SearchRatingsResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchRatingsResponse) Reset() {
-	*x = SearchRatingsResponse{}
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[12]
+func (x *ListRatingsResponse) Reset() {
+	*x = ListRatingsResponse{}
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchRatingsResponse) String() string {
+func (x *ListRatingsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchRatingsResponse) ProtoMessage() {}
+func (*ListRatingsResponse) ProtoMessage() {}
 
-func (x *SearchRatingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_rating_proto_msgTypes[12]
+func (x *ListRatingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_rating_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,19 +950,19 @@ func (x *SearchRatingsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchRatingsResponse.ProtoReflect.Descriptor instead.
-func (*SearchRatingsResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{12}
+// Deprecated: Use ListRatingsResponse.ProtoReflect.Descriptor instead.
+func (*ListRatingsResponse) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_rating_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *SearchRatingsResponse) GetNext() bool {
+func (x *ListRatingsResponse) GetNext() bool {
 	if x != nil {
 		return x.Next
 	}
 	return false
 }
 
-func (x *SearchRatingsResponse) GetItems() []*Rating {
+func (x *ListRatingsResponse) GetItems() []*Rating {
 	if x != nil {
 		return x.Items
 	}
@@ -914,11 +973,7 @@ var File_webitel_audit_v1_rating_proto protoreflect.FileDescriptor
 
 const file_webitel_audit_v1_rating_proto_rawDesc = "" +
 	"\n" +
-	"\x1dwebitel/audit/v1/rating.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1egoogle/protobuf/wrappers.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"m\n" +
-	"\x0eInteractionKey\x12A\n" +
-	"\x04type\x18\x01 \x01(\x0e2!.webitel.audit.v1.InteractionTypeB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04type\x12\x18\n" +
-	"\x02id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x02id\"\xf9\x05\n" +
+	"\x1dwebitel/audit/v1/rating.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"\xbf\x06\n" +
 	"\x06Rating\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -929,74 +984,82 @@ const file_webitel_audit_v1_rating_proto_rawDesc = "" +
 	"updated_at\x18\x04 \x01(\x03R\tupdatedAt\x12.\n" +
 	"\n" +
 	"updated_by\x18\x05 \x01(\v2\x0f.general.LookupR\tupdatedBy\x12-\n" +
-	"\tscorecard\x18\x06 \x01(\v2\x0f.general.LookupR\tscorecard\x12B\n" +
-	"\vinteraction\x18\a \x01(\v2 .webitel.audit.v1.InteractionKeyR\vinteraction\x124\n" +
-	"\x16interaction_created_at\x18\b \x01(\x03R\x14interactionCreatedAt\x12=\n" +
+	"\tscorecard\x18\x06 \x01(\v2\x0f.general.LookupR\tscorecard\x12.\n" +
+	"\x0einteraction_id\x18\a \x01(\tB\a\xbaH\x04r\x02\x18@R\rinteractionId\x12=\n" +
 	"\aanswers\x18\t \x03(\v2\x18.webitel.audit.v1.AnswerB\t\xbaH\x06\x92\x01\x03\x10\xf4\x03R\aanswers\x12\"\n" +
 	"\acomment\x18\n" +
 	" \x01(\tB\b\xbaH\x05r\x03\x18\x90NR\acomment\x12,\n" +
-	"\x05items\x18\v \x03(\v2\x16.webitel.audit.v1.ItemR\x05items\x12B\n" +
-	"\x0escore_required\x18\f \x01(\v2\x1b.google.protobuf.FloatValueR\rscoreRequired\x12B\n" +
-	"\x0escore_optional\x18\r \x01(\v2\x1b.google.protobuf.FloatValueR\rscoreOptional\x12(\n" +
+	"\x05items\x18\v \x03(\v2\x16.webitel.audit.v1.ItemR\x05items\x12*\n" +
+	"\x0escore_required\x18\f \x01(\x02H\x00R\rscoreRequired\x88\x01\x01\x12K\n" +
+	"\x13score_required_unit\x18\x11 \x01(\x0e2\x1b.webitel.audit.v1.ScoreUnitR\x11scoreRequiredUnit\x12*\n" +
+	"\x0escore_optional\x18\r \x01(\x02H\x01R\rscoreOptional\x88\x01\x01\x12K\n" +
+	"\x13score_optional_unit\x18\x12 \x01(\x0e2\x1b.webitel.audit.v1.ScoreUnitR\x11scoreOptionalUnit\x12(\n" +
 	"\x10select_yes_count\x18\x0e \x01(\x03R\x0eselectYesCount\x12%\n" +
 	"\x0ecritical_count\x18\x0f \x01(\x03R\rcriticalCount\x12.\n" +
 	"\n" +
-	"rated_user\x18\x10 \x01(\v2\x0f.general.LookupR\tratedUser\"\xde\x02\n" +
+	"rated_user\x18\x10 \x01(\v2\x0f.general.LookupR\tratedUserB\x11\n" +
+	"\x0f_score_requiredB\x11\n" +
+	"\x0f_score_optional\"\xb2\x02\n" +
 	"\x06Answer\x12+\n" +
-	"\fcriterion_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vcriterionId\x12B\n" +
-	"\x05score\x18\x02 \x01(\v2\x1b.google.protobuf.FloatValueB\x0f\xbaH\f\n" +
+	"\fcriterion_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vcriterionId\x12'\n" +
+	"\x05score\x18\x02 \x01(\x02B\x0f\xbaH\f\n" +
 	"\n" +
-	"\x1d\x00\x00pA-\x00\x00p\xc1R\x05score\x12\x0e\n" +
-	"\x02na\x18\x03 \x01(\bR\x02na\x12\"\n" +
+	"\x1d\x00\x00pA-\x00\x00p\xc1H\x00R\x05score\x12'\n" +
+	"\toption_id\x18\a \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01H\x00R\boptionId\x12\x12\n" +
+	"\x03yes\x18\b \x01(\bH\x00R\x03yes\x12\x19\n" +
+	"\x02na\x18\x03 \x01(\bB\a\xbaH\x04j\x02\b\x01H\x00R\x02na\x12\"\n" +
 	"\acomment\x18\x04 \x01(\tB\b\xbaH\x05r\x03\x18\x90NR\acomment\x12\x1d\n" +
 	"\n" +
 	"updated_at\x18\x05 \x01(\x03R\tupdatedAt\x12.\n" +
 	"\n" +
-	"updated_by\x18\x06 \x01(\v2\x0f.general.LookupR\tupdatedBy:`\xbaH]\x1a[\n" +
-	"\x14answer.na_with_score\x12$a not applicable answer has no score\x1a\x1d!(this.na && has(this.score))\"\xef\x01\n" +
+	"updated_by\x18\x06 \x01(\v2\x0f.general.LookupR\tupdatedByB\a\n" +
+	"\x05value\"\x94\x02\n" +
 	"\x13CreateRatingRequest\x128\n" +
-	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingB\x06\xbaH\x03\xc8\x01\x01R\x06rating:\x9d\x01\xbaH\x99\x01\x1aJ\n" +
-	"\x10rating.scorecard\x12\x18scorecard.id is required\x1a\x1cthis.rating.scorecard.id > 0\x1aK\n" +
-	"\x12rating.interaction\x12\x17interaction is required\x1a\x1chas(this.rating.interaction)\",\n" +
-	"\x11ReadRatingRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"\xad\x01\n" +
+	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingB\x06\xbaH\x03\xc8\x01\x01R\x06rating:\xc2\x01\xbaH\xbe\x01\x1aY\n" +
+	"\x1faudit.rating.scorecard_required\x12\x18scorecard.id is required\x1a\x1cthis.rating.scorecard.id > 0\x1aa\n" +
+	"!audit.rating.interaction_required\x12\x1ainteraction_id is required\x1a this.rating.interaction_id != ''\"C\n" +
+	"\x10GetRatingRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x12\x16\n" +
+	"\x06fields\x18\x02 \x03(\tR\x06fields\"\x92\x01\n" +
 	"\x13UpdateRatingRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x128\n" +
-	"\x06rating\x18\x02 \x01(\v2\x18.webitel.audit.v1.RatingB\x06\xbaH\x03\xc8\x01\x01R\x06rating\x12C\n" +
-	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"updateMask\".\n" +
+	"\x06rating\x18\x02 \x01(\v2\x18.webitel.audit.v1.RatingB\x06\xbaH\x03\xc8\x01\x01R\x06rating\x12(\n" +
+	"\vx_json_mask\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\txJsonMask\".\n" +
 	"\x13DeleteRatingRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"H\n" +
 	"\x14CreateRatingResponse\x120\n" +
-	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingR\x06rating\"F\n" +
-	"\x12ReadRatingResponse\x120\n" +
+	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingR\x06rating\"E\n" +
+	"\x11GetRatingResponse\x120\n" +
 	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingR\x06rating\"H\n" +
 	"\x14UpdateRatingResponse\x120\n" +
 	"\x06rating\x18\x01 \x01(\v2\x18.webitel.audit.v1.RatingR\x06rating\"\x16\n" +
-	"\x14DeleteRatingResponse\"\xea\x03\n" +
-	"\x14SearchRatingsRequest\x12\x1b\n" +
+	"\x14DeleteRatingResponse\"\xcb\x04\n" +
+	"\x12ListRatingsRequest\x12\x1b\n" +
 	"\x04page\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x04page\x12\x1e\n" +
 	"\x04size\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\x04size\x12\f\n" +
 	"\x01q\x18\x03 \x01(\tR\x01q\x12\x12\n" +
 	"\x04sort\x18\x04 \x01(\tR\x04sort\x12\x16\n" +
 	"\x06fields\x18\x05 \x03(\tR\x06fields\x12\x1a\n" +
-	"\x03ids\x18\x06 \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\x03ids\x12H\n" +
-	"\x05types\x18\a \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x05types\x128\n" +
-	"\x0finteraction_ids\x18\b \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\x0einteractionIds\x12-\n" +
+	"\x03ids\x18\x06 \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\x03ids\x127\n" +
+	"\x0finteraction_ids\x18\b \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x18@R\x0einteractionIds\x12-\n" +
 	"\rscorecard_ids\x18\t \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\fscorecardIds\x12.\n" +
 	"\x0erated_user_ids\x18\n" +
-	" \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\fratedUserIds\x12/\n" +
-	"\x0fcreated_at_from\x18\v \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rcreatedAtFrom\x12+\n" +
-	"\rcreated_at_to\x18\f \x01(\x03B\a\xbaH\x04\"\x02(\x00R\vcreatedAtTo\"[\n" +
-	"\x15SearchRatingsResponse\x12\x12\n" +
-	"\x04next\x18\x01 \x01(\bR\x04next\x12.\n" +
-	"\x05items\x18\x02 \x03(\v2\x18.webitel.audit.v1.RatingR\x05items2\xc3\x05\n" +
-	"\rRatingService\x12\x84\x01\n" +
-	"\fCreateRating\x12%.webitel.audit.v1.CreateRatingRequest\x1a&.webitel.audit.v1.CreateRatingResponse\"%\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02\x1b:\x06rating\"\x11/v1/audit/ratings\x12\x7f\n" +
-	"\rSearchRatings\x12&.webitel.audit.v1.SearchRatingsRequest\x1a'.webitel.audit.v1.SearchRatingsResponse\"\x1d\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/audit/ratings\x12{\n" +
+	" \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\fratedUserIds\x12-\n" +
 	"\n" +
-	"ReadRating\x12#.webitel.audit.v1.ReadRatingRequest\x1a$.webitel.audit.v1.ReadRatingResponse\"\"\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x18\x12\x16/v1/audit/ratings/{id}\x12\x89\x01\n" +
+	"created_at\x18\v \x01(\v2\x0e.general.RangeR\tcreatedAt:\xda\x01\xbaH\xd6\x01\x1a\xd3\x01\n" +
+	" audit.rating.created_at_negative\x12\x1fcreated_at must not be negative\x1a\x8d\x01!has(this.created_at) || ((!has(this.created_at.from) || this.created_at.from >= 0) && (!has(this.created_at.to) || this.created_at.to >= 0))\"Y\n" +
+	"\x13ListRatingsResponse\x12\x12\n" +
+	"\x04next\x18\x01 \x01(\bR\x04next\x12.\n" +
+	"\x05items\x18\x02 \x03(\v2\x18.webitel.audit.v1.RatingR\x05items*V\n" +
+	"\tScoreUnit\x12\x1a\n" +
+	"\x16SCORE_UNIT_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12SCORE_UNIT_PERCENT\x10\x01\x12\x15\n" +
+	"\x11SCORE_UNIT_POINTS\x10\x022\xba\x05\n" +
+	"\rRatingService\x12\x84\x01\n" +
+	"\fCreateRating\x12%.webitel.audit.v1.CreateRatingRequest\x1a&.webitel.audit.v1.CreateRatingResponse\"%\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02\x1b:\x06rating\"\x11/v1/audit/ratings\x12y\n" +
+	"\vListRatings\x12$.webitel.audit.v1.ListRatingsRequest\x1a%.webitel.audit.v1.ListRatingsResponse\"\x1d\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/audit/ratings\x12x\n" +
+	"\tGetRating\x12\".webitel.audit.v1.GetRatingRequest\x1a#.webitel.audit.v1.GetRatingResponse\"\"\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x18\x12\x16/v1/audit/ratings/{id}\x12\x89\x01\n" +
 	"\fUpdateRating\x12%.webitel.audit.v1.UpdateRatingRequest\x1a&.webitel.audit.v1.UpdateRatingResponse\"*\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02 :\x06rating2\x16/v1/audit/ratings/{id}\x12\x81\x01\n" +
 	"\fDeleteRating\x12%.webitel.audit.v1.DeleteRatingRequest\x1a&.webitel.audit.v1.DeleteRatingResponse\"\"\x90\xb5\x18\x03\x82\xd3\xe4\x93\x02\x18*\x16/v1/audit/ratings/{id}\x1a\x1d\x8a\xb5\x18\x06rating\x92\xb5\x18\x0fQUALITY_AUDITORB\xbf\x01\n" +
 	"\x14com.webitel.audit.v1B\vRatingProtoP\x01Z8github.com/webitel/webitel-audit/gen/go/audit/v1;auditv1\xa2\x02\x03WAX\xaa\x02\x10Webitel.Audit.V1\xca\x02\x10Webitel\\Audit\\V1\xe2\x02\x1cWebitel\\Audit\\V1\\GPBMetadata\xea\x02\x12Webitel::Audit::V1b\x06proto3"
@@ -1013,63 +1076,58 @@ func file_webitel_audit_v1_rating_proto_rawDescGZIP() []byte {
 	return file_webitel_audit_v1_rating_proto_rawDescData
 }
 
-var file_webitel_audit_v1_rating_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_webitel_audit_v1_rating_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_webitel_audit_v1_rating_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_webitel_audit_v1_rating_proto_goTypes = []any{
-	(*InteractionKey)(nil),        // 0: webitel.audit.v1.InteractionKey
-	(*Rating)(nil),                // 1: webitel.audit.v1.Rating
-	(*Answer)(nil),                // 2: webitel.audit.v1.Answer
-	(*CreateRatingRequest)(nil),   // 3: webitel.audit.v1.CreateRatingRequest
-	(*ReadRatingRequest)(nil),     // 4: webitel.audit.v1.ReadRatingRequest
-	(*UpdateRatingRequest)(nil),   // 5: webitel.audit.v1.UpdateRatingRequest
-	(*DeleteRatingRequest)(nil),   // 6: webitel.audit.v1.DeleteRatingRequest
-	(*CreateRatingResponse)(nil),  // 7: webitel.audit.v1.CreateRatingResponse
-	(*ReadRatingResponse)(nil),    // 8: webitel.audit.v1.ReadRatingResponse
-	(*UpdateRatingResponse)(nil),  // 9: webitel.audit.v1.UpdateRatingResponse
-	(*DeleteRatingResponse)(nil),  // 10: webitel.audit.v1.DeleteRatingResponse
-	(*SearchRatingsRequest)(nil),  // 11: webitel.audit.v1.SearchRatingsRequest
-	(*SearchRatingsResponse)(nil), // 12: webitel.audit.v1.SearchRatingsResponse
-	(InteractionType)(0),          // 13: webitel.audit.v1.InteractionType
-	(*Lookup)(nil),                // 14: general.Lookup
-	(*Item)(nil),                  // 15: webitel.audit.v1.Item
-	(*wrapperspb.FloatValue)(nil), // 16: google.protobuf.FloatValue
-	(*fieldmaskpb.FieldMask)(nil), // 17: google.protobuf.FieldMask
+	(ScoreUnit)(0),               // 0: webitel.audit.v1.ScoreUnit
+	(*Rating)(nil),               // 1: webitel.audit.v1.Rating
+	(*Answer)(nil),               // 2: webitel.audit.v1.Answer
+	(*CreateRatingRequest)(nil),  // 3: webitel.audit.v1.CreateRatingRequest
+	(*GetRatingRequest)(nil),     // 4: webitel.audit.v1.GetRatingRequest
+	(*UpdateRatingRequest)(nil),  // 5: webitel.audit.v1.UpdateRatingRequest
+	(*DeleteRatingRequest)(nil),  // 6: webitel.audit.v1.DeleteRatingRequest
+	(*CreateRatingResponse)(nil), // 7: webitel.audit.v1.CreateRatingResponse
+	(*GetRatingResponse)(nil),    // 8: webitel.audit.v1.GetRatingResponse
+	(*UpdateRatingResponse)(nil), // 9: webitel.audit.v1.UpdateRatingResponse
+	(*DeleteRatingResponse)(nil), // 10: webitel.audit.v1.DeleteRatingResponse
+	(*ListRatingsRequest)(nil),   // 11: webitel.audit.v1.ListRatingsRequest
+	(*ListRatingsResponse)(nil),  // 12: webitel.audit.v1.ListRatingsResponse
+	(*Lookup)(nil),               // 13: general.Lookup
+	(*Item)(nil),                 // 14: webitel.audit.v1.Item
+	(*Range)(nil),                // 15: general.Range
 }
 var file_webitel_audit_v1_rating_proto_depIdxs = []int32{
-	13, // 0: webitel.audit.v1.InteractionKey.type:type_name -> webitel.audit.v1.InteractionType
-	14, // 1: webitel.audit.v1.Rating.created_by:type_name -> general.Lookup
-	14, // 2: webitel.audit.v1.Rating.updated_by:type_name -> general.Lookup
-	14, // 3: webitel.audit.v1.Rating.scorecard:type_name -> general.Lookup
-	0,  // 4: webitel.audit.v1.Rating.interaction:type_name -> webitel.audit.v1.InteractionKey
-	2,  // 5: webitel.audit.v1.Rating.answers:type_name -> webitel.audit.v1.Answer
-	15, // 6: webitel.audit.v1.Rating.items:type_name -> webitel.audit.v1.Item
-	16, // 7: webitel.audit.v1.Rating.score_required:type_name -> google.protobuf.FloatValue
-	16, // 8: webitel.audit.v1.Rating.score_optional:type_name -> google.protobuf.FloatValue
-	14, // 9: webitel.audit.v1.Rating.rated_user:type_name -> general.Lookup
-	16, // 10: webitel.audit.v1.Answer.score:type_name -> google.protobuf.FloatValue
-	14, // 11: webitel.audit.v1.Answer.updated_by:type_name -> general.Lookup
-	1,  // 12: webitel.audit.v1.CreateRatingRequest.rating:type_name -> webitel.audit.v1.Rating
-	1,  // 13: webitel.audit.v1.UpdateRatingRequest.rating:type_name -> webitel.audit.v1.Rating
-	17, // 14: webitel.audit.v1.UpdateRatingRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 15: webitel.audit.v1.CreateRatingResponse.rating:type_name -> webitel.audit.v1.Rating
-	1,  // 16: webitel.audit.v1.ReadRatingResponse.rating:type_name -> webitel.audit.v1.Rating
-	1,  // 17: webitel.audit.v1.UpdateRatingResponse.rating:type_name -> webitel.audit.v1.Rating
-	13, // 18: webitel.audit.v1.SearchRatingsRequest.types:type_name -> webitel.audit.v1.InteractionType
-	1,  // 19: webitel.audit.v1.SearchRatingsResponse.items:type_name -> webitel.audit.v1.Rating
-	3,  // 20: webitel.audit.v1.RatingService.CreateRating:input_type -> webitel.audit.v1.CreateRatingRequest
-	11, // 21: webitel.audit.v1.RatingService.SearchRatings:input_type -> webitel.audit.v1.SearchRatingsRequest
-	4,  // 22: webitel.audit.v1.RatingService.ReadRating:input_type -> webitel.audit.v1.ReadRatingRequest
-	5,  // 23: webitel.audit.v1.RatingService.UpdateRating:input_type -> webitel.audit.v1.UpdateRatingRequest
-	6,  // 24: webitel.audit.v1.RatingService.DeleteRating:input_type -> webitel.audit.v1.DeleteRatingRequest
-	7,  // 25: webitel.audit.v1.RatingService.CreateRating:output_type -> webitel.audit.v1.CreateRatingResponse
-	12, // 26: webitel.audit.v1.RatingService.SearchRatings:output_type -> webitel.audit.v1.SearchRatingsResponse
-	8,  // 27: webitel.audit.v1.RatingService.ReadRating:output_type -> webitel.audit.v1.ReadRatingResponse
-	9,  // 28: webitel.audit.v1.RatingService.UpdateRating:output_type -> webitel.audit.v1.UpdateRatingResponse
-	10, // 29: webitel.audit.v1.RatingService.DeleteRating:output_type -> webitel.audit.v1.DeleteRatingResponse
-	25, // [25:30] is the sub-list for method output_type
-	20, // [20:25] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	13, // 0: webitel.audit.v1.Rating.created_by:type_name -> general.Lookup
+	13, // 1: webitel.audit.v1.Rating.updated_by:type_name -> general.Lookup
+	13, // 2: webitel.audit.v1.Rating.scorecard:type_name -> general.Lookup
+	2,  // 3: webitel.audit.v1.Rating.answers:type_name -> webitel.audit.v1.Answer
+	14, // 4: webitel.audit.v1.Rating.items:type_name -> webitel.audit.v1.Item
+	0,  // 5: webitel.audit.v1.Rating.score_required_unit:type_name -> webitel.audit.v1.ScoreUnit
+	0,  // 6: webitel.audit.v1.Rating.score_optional_unit:type_name -> webitel.audit.v1.ScoreUnit
+	13, // 7: webitel.audit.v1.Rating.rated_user:type_name -> general.Lookup
+	13, // 8: webitel.audit.v1.Answer.updated_by:type_name -> general.Lookup
+	1,  // 9: webitel.audit.v1.CreateRatingRequest.rating:type_name -> webitel.audit.v1.Rating
+	1,  // 10: webitel.audit.v1.UpdateRatingRequest.rating:type_name -> webitel.audit.v1.Rating
+	1,  // 11: webitel.audit.v1.CreateRatingResponse.rating:type_name -> webitel.audit.v1.Rating
+	1,  // 12: webitel.audit.v1.GetRatingResponse.rating:type_name -> webitel.audit.v1.Rating
+	1,  // 13: webitel.audit.v1.UpdateRatingResponse.rating:type_name -> webitel.audit.v1.Rating
+	15, // 14: webitel.audit.v1.ListRatingsRequest.created_at:type_name -> general.Range
+	1,  // 15: webitel.audit.v1.ListRatingsResponse.items:type_name -> webitel.audit.v1.Rating
+	3,  // 16: webitel.audit.v1.RatingService.CreateRating:input_type -> webitel.audit.v1.CreateRatingRequest
+	11, // 17: webitel.audit.v1.RatingService.ListRatings:input_type -> webitel.audit.v1.ListRatingsRequest
+	4,  // 18: webitel.audit.v1.RatingService.GetRating:input_type -> webitel.audit.v1.GetRatingRequest
+	5,  // 19: webitel.audit.v1.RatingService.UpdateRating:input_type -> webitel.audit.v1.UpdateRatingRequest
+	6,  // 20: webitel.audit.v1.RatingService.DeleteRating:input_type -> webitel.audit.v1.DeleteRatingRequest
+	7,  // 21: webitel.audit.v1.RatingService.CreateRating:output_type -> webitel.audit.v1.CreateRatingResponse
+	12, // 22: webitel.audit.v1.RatingService.ListRatings:output_type -> webitel.audit.v1.ListRatingsResponse
+	8,  // 23: webitel.audit.v1.RatingService.GetRating:output_type -> webitel.audit.v1.GetRatingResponse
+	9,  // 24: webitel.audit.v1.RatingService.UpdateRating:output_type -> webitel.audit.v1.UpdateRatingResponse
+	10, // 25: webitel.audit.v1.RatingService.DeleteRating:output_type -> webitel.audit.v1.DeleteRatingResponse
+	21, // [21:26] is the sub-list for method output_type
+	16, // [16:21] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_webitel_audit_v1_rating_proto_init() }
@@ -1079,18 +1137,26 @@ func file_webitel_audit_v1_rating_proto_init() {
 	}
 	file_general_proto_init()
 	file_webitel_audit_v1_scorecard_proto_init()
+	file_webitel_audit_v1_rating_proto_msgTypes[0].OneofWrappers = []any{}
+	file_webitel_audit_v1_rating_proto_msgTypes[1].OneofWrappers = []any{
+		(*Answer_Score)(nil),
+		(*Answer_OptionId)(nil),
+		(*Answer_Yes)(nil),
+		(*Answer_Na)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_webitel_audit_v1_rating_proto_rawDesc), len(file_webitel_audit_v1_rating_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   13,
+			NumEnums:      1,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_webitel_audit_v1_rating_proto_goTypes,
 		DependencyIndexes: file_webitel_audit_v1_rating_proto_depIdxs,
+		EnumInfos:         file_webitel_audit_v1_rating_proto_enumTypes,
 		MessageInfos:      file_webitel_audit_v1_rating_proto_msgTypes,
 	}.Build()
 	File_webitel_audit_v1_rating_proto = out.File
