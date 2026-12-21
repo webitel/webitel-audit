@@ -5,7 +5,7 @@ CREATE TABLE audit.rating (
     scorecard_id     int NOT NULL,
     snapshot_id      bigint NOT NULL REFERENCES audit.scorecard_snapshot (id),
     interaction_id   text NOT NULL,
-    -- no FK: rows copied from the engine may name deleted users
+    -- no FK: copied rows may name deleted users
     rated_user_id    bigint NULL,
     comment          text NULL,
     -- NULL: the scorecard has no criteria of that kind; unit 1 is percent, 2 is points
@@ -40,7 +40,7 @@ CREATE TABLE audit.rating_answer (
     na           boolean NOT NULL DEFAULT false,
     comment      text NULL,
     updated_at   timestamptz NULL,
-    -- no FK: rows copied from the engine may name deleted users
+    -- no FK: copied rows may name deleted users
     updated_by   bigint NULL,
     PRIMARY KEY (rating_id, criterion_id),
     CONSTRAINT rating_answer_state_check CHECK (

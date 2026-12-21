@@ -90,7 +90,7 @@ func TestScore(t *testing.T) {
 	threshold := scoreCrit(true, 0, 10, 1)
 	threshold.CommentRequired, threshold.CommentThreshold = true, ptr(int16(5))
 
-	pct, pts := ScoreUnitPercent, ScoreUnitPoints
+	pts := ScoreUnitPoints
 
 	tests := []struct {
 		name    string
@@ -204,14 +204,7 @@ func TestScore(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			want := tt.want
-			if want.ScoreRequiredUnit == 0 {
-				want.ScoreRequiredUnit = pct
-			}
-
-			if want.ScoreOptionalUnit == 0 {
-				want.ScoreOptionalUnit = pct
-			}
+			want := percentByDefault(tt.want)
 
 			got, err := Score(tt.form, tt.answers)
 			require.NoError(t, err)
@@ -223,6 +216,18 @@ func TestScore(t *testing.T) {
 			assert.Equal(t, want.CriticalCount, got.CriticalCount)
 		})
 	}
+}
+
+func percentByDefault(r ScoreResult) ScoreResult {
+	if r.ScoreRequiredUnit == 0 {
+		r.ScoreRequiredUnit = ScoreUnitPercent
+	}
+
+	if r.ScoreOptionalUnit == 0 {
+		r.ScoreOptionalUnit = ScoreUnitPercent
+	}
+
+	return r
 }
 
 func assertScore(t *testing.T, want, got *float64, kind string) {
