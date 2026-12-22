@@ -196,6 +196,9 @@ func TestRatingUpdateMask(t *testing.T) {
 		{name: "root_of_path", paths: []string{"answers.[0].score", "answers.[1].comment"}, want: []string{model.MaskRatingAnswers}},
 		{name: "output_only_ignored", paths: []string{"score_required", "createdAt", "comment"}, want: []string{model.MaskRatingComment}},
 		{name: "empty", wantID: "audit.rating.mask_required"},
+		{name: "only_output_only", paths: []string{"id", "score_required"}, wantID: "audit.rating.mask_required"},
+		{name: "all_then_unknown", paths: []string{"*", "nope"}, wantID: "audit.rating.mask_unknown"},
+		{name: "unknown_then_all", paths: []string{"nope", "*"}, wantID: "audit.rating.mask_unknown"},
 		{name: "unknown", paths: []string{"comment", "nope"}, wantID: "audit.rating.mask_unknown"},
 		{name: "unknown_root", paths: []string{"interaction.id"}, wantID: "audit.rating.mask_unknown"},
 	}

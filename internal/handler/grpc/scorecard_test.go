@@ -378,7 +378,9 @@ func TestUpdateScorecardBadMaskNeverReachesStore(t *testing.T) {
 	srv := NewScorecardServer(service.NewScorecardService(mocks.NewMockScorecardStore(gomock.NewController(t))))
 	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
-	for _, mask := range []*fieldmaskpb.FieldMask{nil, {}, {Paths: []string{"nope"}}} {
+	for _, mask := range []*fieldmaskpb.FieldMask{
+		nil, {}, {Paths: []string{"nope"}}, {Paths: []string{"id"}}, {Paths: []string{"*", "nope"}}, {Paths: []string{"nope", "*"}},
+	} {
 		_, err := srv.UpdateScorecard(ctx, &auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{}, UpdateMask: mask})
 		assert.Equal(t, codes.InvalidArgument, errors.Code(err), mask)
 	}

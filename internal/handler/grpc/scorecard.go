@@ -142,19 +142,20 @@ func updateMaskFromProto(paths []string) ([]string, error) {
 }
 
 // maskFromProto resolves mask paths, by their root ("answers.[0].score" is "answers"), to the model mask names; "*" is all.
-// An output-only field is ignored, an empty mask or an unknown field is InvalidArgument with id audit.<entity>.mask_*.
+// An output-only field is ignored; a mask with no field to change or an unknown field is InvalidArgument with id audit.<entity>.mask_*.
 func maskFromProto(
 	paths []string, fields protoreflect.FieldDescriptors, names map[protoreflect.Name]string, all []string, entity string,
 ) ([]string, error) {
-	if len(paths) == 0 {
-		return nil, errors.InvalidArgument("mask names no fields", errors.WithID("audit."+entity+".mask_required"))
-	}
-
-	var mask []string
+	var (
+		mask []string
+		star bool
+	)
 
 	for _, path := range paths {
 		if path == "*" {
-			return slices.Clone(all), nil
+			star = true
+
+			continue
 		}
 
 		root, _, _ := strings.Cut(path, ".")
@@ -172,6 +173,14 @@ func maskFromProto(
 		if name := names[fd.Name()]; name != "" && !slices.Contains(mask, name) {
 			mask = append(mask, name)
 		}
+	}
+
+	if star {
+		return slices.Clone(all), nil
+	}
+
+	if len(mask) == 0 {
+		return nil, errors.InvalidArgument("mask names no field to change", errors.WithID("audit."+entity+".mask_required"))
 	}
 
 	return mask, nil
