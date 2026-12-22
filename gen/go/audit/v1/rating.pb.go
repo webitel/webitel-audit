@@ -98,7 +98,7 @@ type Rating struct {
 	// Output only. Scorecard items the rating was made with (its snapshot); List returns it only when listed in fields.
 	Items []*Item `protobuf:"bytes,11,rep,name=items,proto3" json:"items,omitempty"`
 	// Output only. Score of the answered required criteria, in score_required_unit; not below 0 in percent;
-	// 0 percent after a critical violation. Unset when the scorecard has no such criteria.
+	// 0 percent after a critical violation. Unset when no such criterion counts.
 	ScoreRequired *float32 `protobuf:"fixed32,12,opt,name=score_required,json=scoreRequired,proto3,oneof" json:"score_required,omitempty"`
 	// Output only.
 	ScoreRequiredUnit ScoreUnit `protobuf:"varint,17,opt,name=score_required_unit,json=scoreRequiredUnit,proto3,enum=webitel.audit.v1.ScoreUnit" json:"score_required_unit,omitempty"`
