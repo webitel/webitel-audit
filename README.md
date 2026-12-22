@@ -29,7 +29,7 @@ validated on start; an invalid one stops the service.
 | `LOG_CONSOLE` | `true` | write logs to stdout |
 | `LOG_FILE` | | write logs to a file |
 | `LOG_OTEL` | `false` | add the OpenTelemetry log bridge |
-| `PUBSUB_URL` | not set | RabbitMQ URL of the change log of call ratings (`amqp://user:pass@host/`); unset turns the change log off with a warning |
+| `PUBSUB_URL` | not set | RabbitMQ URL of the change log of ratings (`amqp://user:pass@host/`); unset turns the change log off with a warning |
 | `POSTGRES_DSN` | not set | PostgreSQL connection string, required by `server` and `migrate` |
 | `POSTGRES_MAX_OPEN_CONNS` | `0` | max connections of the server pool; `0` keeps the pgx default |
 
