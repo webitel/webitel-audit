@@ -8,7 +8,7 @@ CREATE TABLE audit.rating (
     -- no FK: copied rows may name deleted users
     rated_user_id    bigint NULL,
     comment          text NULL,
-    -- NULL: the scorecard has no criteria of that kind; unit 1 is percent, 2 is points
+    -- NULL with unit 0: no criterion of that kind counts; unit 1 is percent, 2 is points
     score_required      numeric NULL,
     score_required_unit smallint NOT NULL DEFAULT 1,
     score_optional      numeric NULL,

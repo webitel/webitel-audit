@@ -47,11 +47,12 @@ type Rating struct {
 type ScoreUnit int16
 
 const (
-	ScoreUnitPercent ScoreUnit = 1
-	ScoreUnitPoints  ScoreUnit = 2
+	ScoreUnitUnspecified ScoreUnit = 0
+	ScoreUnitPercent     ScoreUnit = 1
+	ScoreUnitPoints      ScoreUnit = 2
 )
 
-// ScoreResult holds nil scores when the scorecard has no scored criteria of that kind.
+// ScoreResult holds a nil score and unit 0 when no criterion of that kind counts.
 type ScoreResult struct {
 	ScoreRequired     *float64
 	ScoreRequiredUnit ScoreUnit
@@ -68,6 +69,7 @@ func invalidRating(reason, msg string) error {
 // Score checks the answers and returns the required and optional scores as a percent of their weighted maximum.
 // N/A and unanswered optional criteria stay out of both the sum and the maximum; a negative percent becomes 0.
 // When the maximum is 0 or below, the raw weighted sum is returned in points. A critical "yes" zeroes both scores.
+// A kind with no counted criterion keeps a nil score and an unspecified unit.
 func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 	criteria := form.Criteria()
 
@@ -91,18 +93,13 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 	}
 
 	var (
-		res            = ScoreResult{ScoreRequiredUnit: ScoreUnitPercent, ScoreOptionalUnit: ScoreUnitPercent}
+		res            ScoreResult
 		sumReq, sumOpt float64
 		maxReq, maxOpt float64
 		hasReq, hasOpt bool
 	)
 
 	for _, c := range criteria {
-		if c.Type != CriterionTypeYes {
-			hasReq = hasReq || c.Required
-			hasOpt = hasOpt || !c.Required
-		}
-
 		i, answered := byID[c.ID]
 
 		var a *Answer
@@ -160,9 +157,11 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 		if c.Required {
 			maxReq += c.MaxScore()
 			sumReq += float64(s) * c.Weight
+			hasReq = true
 		} else {
 			maxOpt += c.MaxScore()
 			sumOpt += float64(s) * c.Weight
+			hasOpt = true
 		}
 	}
 
@@ -177,13 +176,13 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 	}
 
 	if res.CriticalCount > 0 {
-		for _, p := range []*float64{res.ScoreRequired, res.ScoreOptional} {
-			if p != nil {
-				*p = 0
-			}
+		if res.ScoreRequired != nil {
+			*res.ScoreRequired, res.ScoreRequiredUnit = 0, ScoreUnitPercent
 		}
 
-		res.ScoreRequiredUnit, res.ScoreOptionalUnit = ScoreUnitPercent, ScoreUnitPercent
+		if res.ScoreOptional != nil {
+			*res.ScoreOptional, res.ScoreOptionalUnit = 0, ScoreUnitPercent
+		}
 	}
 
 	return res, nil

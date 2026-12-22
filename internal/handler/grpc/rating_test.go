@@ -88,11 +88,13 @@ func TestRatingToProto(t *testing.T) {
 	require.Len(t, got.GetItems()[0].GetGroup().GetCriteria(), 1)
 	assert.Equal(t, "Greeting", got.GetItems()[0].GetGroup().GetCriteria()[0].GetText())
 
-	// A new rating names no agent, and a scorecard without criteria of a kind has no score of it.
+	// A new rating names no agent, and a kind with no counted criterion has no score and no unit.
 	out := ratingToProto(&model.RatingView{Rating: model.Rating{InteractionID: callID}})
 	assert.Nil(t, out.GetRatedUser())
 	assert.Nil(t, out.ScoreRequired)
 	assert.Nil(t, out.ScoreOptional)
+	assert.Equal(t, auditv1.ScoreUnit_SCORE_UNIT_UNSPECIFIED, out.GetScoreRequiredUnit())
+	assert.Equal(t, auditv1.ScoreUnit_SCORE_UNIT_UNSPECIFIED, out.GetScoreOptionalUnit())
 	assert.Empty(t, out.GetItems())
 }
 

@@ -103,6 +103,10 @@ func TestScore(t *testing.T) {
 			want: ScoreResult{ScoreRequired: percentOf(50), ScoreOptional: percentOf(50)},
 		},
 		{
+			name: "optional_unanswered_leaves_unset", form: form(req10, opt10), answers: []Answer{ans(req10, 5)},
+			want: ScoreResult{ScoreRequired: percentOf(50)},
+		},
+		{
 			name: "required_optional_split", form: form(req10, opt4), answers: []Answer{ans(req10, 10), ans(opt4, 1)},
 			want: ScoreResult{ScoreRequired: percentOf(100), ScoreOptional: percentOf(25)},
 		},
@@ -130,6 +134,11 @@ func TestScore(t *testing.T) {
 			name: "critical_zeroes_everything", form: form(req10, opt10, critYes),
 			answers: []Answer{ans(req10, 10), ans(opt10, 10), withComment(yes(critYes, true), "seen")},
 			want:    ScoreResult{ScoreRequired: percentOf(0), ScoreOptional: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
+		},
+		{
+			name: "critical_keeps_unset_optional", form: form(req10, opt10, critYes),
+			answers: []Answer{ans(req10, 10), withComment(yes(critYes, true), "seen")},
+			want:    ScoreResult{ScoreRequired: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
 		},
 		{
 			name: "critical_zeroes_points_as_percent", form: form(penalty, critYes),
@@ -166,8 +175,8 @@ func TestScore(t *testing.T) {
 			want: ScoreResult{ScoreRequired: percentOf(30)},
 		},
 		{
-			name: "all_na_is_zero_points", form: form(naA, naB), answers: []Answer{na(naA), na(naB)},
-			want: ScoreResult{ScoreRequired: percentOf(0), ScoreRequiredUnit: pts},
+			name: "all_na_leaves_unset", form: form(naA, naB), answers: []Answer{na(naA), na(naB)},
+			want: ScoreResult{},
 		},
 		{
 			name: "zero_max_raw_sum", form: form(penalty), answers: []Answer{ans(penalty, -3)},
@@ -191,7 +200,7 @@ func TestScore(t *testing.T) {
 		},
 		{
 			name: "empty_answer_is_not_answered", form: form(req10, opt10), answers: []Answer{ans(req10, 10), {CriterionID: opt10.ID}},
-			want: ScoreResult{ScoreRequired: percentOf(100), ScoreOptional: percentOf(0), ScoreOptionalUnit: pts},
+			want: ScoreResult{ScoreRequired: percentOf(100)},
 		},
 		{
 			name: "comment_above_threshold_not_needed", form: form(threshold), answers: []Answer{ans(threshold, 6)},
@@ -219,11 +228,11 @@ func TestScore(t *testing.T) {
 }
 
 func percentByDefault(r ScoreResult) ScoreResult {
-	if r.ScoreRequiredUnit == 0 {
+	if r.ScoreRequired != nil && r.ScoreRequiredUnit == 0 {
 		r.ScoreRequiredUnit = ScoreUnitPercent
 	}
 
-	if r.ScoreOptionalUnit == 0 {
+	if r.ScoreOptional != nil && r.ScoreOptionalUnit == 0 {
 		r.ScoreOptionalUnit = ScoreUnitPercent
 	}
 

@@ -67,9 +67,9 @@ func TestRatingCreateSnapshotAndScore(t *testing.T) {
 
 	assert.InDelta(t, 80, value(t, out.ScoreRequired), 1e-9)
 	assert.Equal(t, model.ScoreUnitPercent, out.ScoreRequiredUnit)
-	// The optional Choice criterion is not answered: its maximum is 0, so the sum is in points.
-	assert.InDelta(t, 0, value(t, out.ScoreOptional), 1e-9)
-	assert.Equal(t, model.ScoreUnitPoints, out.ScoreOptionalUnit)
+	// The optional Choice criterion is not answered, so the optional score stays unset.
+	assert.Nil(t, out.ScoreOptional)
+	assert.Equal(t, model.ScoreUnitUnspecified, out.ScoreOptionalUnit)
 	assert.Equal(t, "Rated", out.Scorecard.Name)
 	assert.Nil(t, out.RatedUser, "a new rating names no agent")
 	require.Len(t, out.Answers, 1)
