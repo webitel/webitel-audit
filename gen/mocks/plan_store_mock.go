@@ -57,7 +57,7 @@ func (mr *MockPlanStoreMockRecorder) Create(ctx, domainID, in any) *gomock.Call 
 }
 
 // Delete mocks base method.
-func (m *MockPlanStore) Delete(ctx context.Context, domainID int64, id int32) error {
+func (m *MockPlanStore) Delete(ctx context.Context, domainID, id int64) error {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Delete", ctx, domainID, id)
 	ret0, _ := ret[0].(error)
@@ -70,8 +70,39 @@ func (mr *MockPlanStoreMockRecorder) Delete(ctx, domainID, id any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockPlanStore)(nil).Delete), ctx, domainID, id)
 }
 
+// Get mocks base method.
+func (m *MockPlanStore) Get(ctx context.Context, domainID, id int64, fields []string) (*model.PlanView, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Get", ctx, domainID, id, fields)
+	ret0, _ := ret[0].(*model.PlanView)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// Get indicates an expected call of Get.
+func (mr *MockPlanStoreMockRecorder) Get(ctx, domainID, id, fields any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Get", reflect.TypeOf((*MockPlanStore)(nil).Get), ctx, domainID, id, fields)
+}
+
+// List mocks base method.
+func (m *MockPlanStore) List(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "List", ctx, domainID, params)
+	ret0, _ := ret[0].([]*model.PlanView)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// List indicates an expected call of List.
+func (mr *MockPlanStoreMockRecorder) List(ctx, domainID, params any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "List", reflect.TypeOf((*MockPlanStore)(nil).List), ctx, domainID, params)
+}
+
 // Patch mocks base method.
-func (m *MockPlanStore) Patch(ctx context.Context, domainID int64, id int32, mutate func(*model.Plan) error) (*model.PlanView, error) {
+func (m *MockPlanStore) Patch(ctx context.Context, domainID, id int64, mutate func(*model.Plan) error) (*model.PlanView, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, mutate)
 	ret0, _ := ret[0].(*model.PlanView)
@@ -83,35 +114,4 @@ func (m *MockPlanStore) Patch(ctx context.Context, domainID int64, id int32, mut
 func (mr *MockPlanStoreMockRecorder) Patch(ctx, domainID, id, mutate any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Patch", reflect.TypeOf((*MockPlanStore)(nil).Patch), ctx, domainID, id, mutate)
-}
-
-// Read mocks base method.
-func (m *MockPlanStore) Read(ctx context.Context, domainID int64, id int32) (*model.PlanView, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Read", ctx, domainID, id)
-	ret0, _ := ret[0].(*model.PlanView)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// Read indicates an expected call of Read.
-func (mr *MockPlanStoreMockRecorder) Read(ctx, domainID, id any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Read", reflect.TypeOf((*MockPlanStore)(nil).Read), ctx, domainID, id)
-}
-
-// Search mocks base method.
-func (m *MockPlanStore) Search(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Search", ctx, domainID, params)
-	ret0, _ := ret[0].([]*model.PlanView)
-	ret1, _ := ret[1].(bool)
-	ret2, _ := ret[2].(error)
-	return ret0, ret1, ret2
-}
-
-// Search indicates an expected call of Search.
-func (mr *MockPlanStoreMockRecorder) Search(ctx, domainID, params any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Search", reflect.TypeOf((*MockPlanStore)(nil).Search), ctx, domainID, params)
 }

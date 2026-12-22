@@ -24,7 +24,7 @@ func TestPlanCreateReadRoundTrip(t *testing.T) {
 
 	out := createPlan(t, in, f.dc)
 
-	got, err := newPlanStore().Read(context.Background(), f.dc, out.ID)
+	got, err := newPlanStore().Get(context.Background(), f.dc, out.ID, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Round trip", got.Name)
@@ -33,7 +33,7 @@ func TestPlanCreateReadRoundTrip(t *testing.T) {
 	assert.Equal(t, int32(1), got.Priority)
 	assert.False(t, got.Enabled)
 	assert.Nil(t, got.EnabledAt, "a plan created disabled has never been enabled")
-	assert.Equal(t, int16(50), got.Volume)
+	assert.Equal(t, int16(50), got.VolumePercent)
 	require.NotNil(t, got.DueIn)
 	assert.Equal(t, 48*time.Hour, *got.DueIn)
 	require.Len(t, got.Conditions, 1)
@@ -46,7 +46,7 @@ func TestPlanCreateReadRoundTrip(t *testing.T) {
 	assert.Equal(t, []int64{f.teamA}, got.EvaluatorTeamIDs)
 	assert.Equal(t, &model.Lookup{ID: f.owner, Name: "Owner"}, got.Creator)
 	assert.Equal(t, f.dc, got.DomainID)
-	assert.Equal(t, out, got, "Create returns what Read returns")
+	assert.Equal(t, out, got, "Create returns what Get returns")
 }
 
 func TestPlanCreateDefaults(t *testing.T) {
@@ -104,7 +104,7 @@ func TestPlanScorecardChecks(t *testing.T) {
 	chats := samplePlan(f, sc, "Chats")
 	chats.Types = []model.InteractionType{model.InteractionTypeCall, model.InteractionTypeChat}
 	_, err = s.Create(ctx, f.dc, chats)
-	requireCode(t, err, "audit.plan.scorecard.types", codes.InvalidArgument)
+	requireCode(t, err, "audit.plan.scorecard_types_unsupported", codes.InvalidArgument)
 
 	exec(t, `UPDATE audit.scorecard SET enabled = false WHERE id = $1`, sc.ID)
 
@@ -116,7 +116,7 @@ func TestPlanScorecardChecks(t *testing.T) {
 	// A disabled plan may point at a disabled scorecard.
 	createPlan(t, samplePlan(f, sc, "Off with disabled scorecard"), f.dc)
 
-	items, _, err := s.Search(ctx, f.dc, &model.PlanSearch{})
+	items, _, err := s.List(ctx, f.dc, &model.PlanSearch{})
 	require.NoError(t, err)
 	assert.Len(t, items, 1, "failed creates leave nothing behind")
 }
@@ -144,7 +144,7 @@ func TestPlanUnknownEvaluators(t *testing.T) {
 		requireCode(t, err, "audit.plan.evaluator_unknown", codes.InvalidArgument)
 	}
 
-	items, _, err := s.Search(ctx, f.dc, &model.PlanSearch{})
+	items, _, err := s.List(ctx, f.dc, &model.PlanSearch{})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }
@@ -156,7 +156,7 @@ func TestPlanDomainIsolation(t *testing.T) {
 	s := newPlanStore()
 	ctx := context.Background()
 
-	_, err := s.Read(ctx, g.dc, out.ID)
+	_, err := s.Get(ctx, g.dc, out.ID, nil)
 	requireCode(t, err, "audit.plan.not_found", codes.NotFound)
 
 	_, err = patchPlan(g.dc, out.ID, &model.Plan{Name: "Hijack"}, model.PlanMaskName)
@@ -165,11 +165,11 @@ func TestPlanDomainIsolation(t *testing.T) {
 	err = s.Delete(ctx, g.dc, out.ID)
 	requireCode(t, err, "audit.plan.not_found", codes.NotFound)
 
-	items, _, err := s.Search(ctx, g.dc, &model.PlanSearch{})
+	items, _, err := s.List(ctx, g.dc, &model.PlanSearch{})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 
-	got, err := s.Read(ctx, f.dc, out.ID)
+	got, err := s.Get(ctx, f.dc, out.ID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Isolated", got.Name)
 }
@@ -185,7 +185,7 @@ func TestPlanPatchFields(t *testing.T) {
 	out := createPlan(t, samplePlan(f, sc, "Before"), f.dc)
 
 	in := &model.Plan{
-		Name: "After", Description: "", Priority: 5, Volume: 100, DueIn: nil, ScorecardID: sc2.ID,
+		Name: "After", Description: "", Priority: 5, VolumePercent: 100, DueIn: nil, ScorecardID: sc2.ID,
 		Types:               []model.InteractionType{model.InteractionTypeChat},
 		Conditions:          []model.Condition{{Column: "variable", Value: json.RawMessage(`"csat=1"`)}},
 		EvaluatorTeamIDs:    []int64{f.teamB},
@@ -198,7 +198,7 @@ func TestPlanPatchFields(t *testing.T) {
 	assert.Equal(t, "After", got.Name)
 	assert.Empty(t, got.Description)
 	assert.Equal(t, int32(5), got.Priority)
-	assert.Equal(t, int16(100), got.Volume)
+	assert.Equal(t, int16(100), got.VolumePercent)
 	assert.Nil(t, got.DueIn)
 	assert.Equal(t, &model.Lookup{ID: int64(sc2.ID), Name: "Other form"}, got.Scorecard)
 	assert.Equal(t, in.Types, got.Types)
@@ -245,6 +245,47 @@ func TestPlanPatchOnlyEnabled(t *testing.T) {
 	assert.Equal(t, again.EnabledAt, stay.EnabledAt, "an enabled plan keeps enabled_at")
 }
 
+func TestPlanEnableNeedsActiveEvaluator(t *testing.T) {
+	f := newFixture(t)
+	in := samplePlan(f, create(t, f, "Form"), "Evaluators gone")
+	in.EvaluatorTeamIDs = nil
+	out := createPlan(t, in, f.dc)
+	enable := func() error {
+		_, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
+
+		return err
+	}
+
+	exec(t, `UPDATE directory.wbt_user SET deleted_at = now() WHERE id = ANY($1)`, []int64{f.owner, f.other})
+	requireCode(t, enable(), "audit.plan.no_active_evaluators", codes.FailedPrecondition)
+
+	got, err := newPlanStore().Get(context.Background(), f.dc, out.ID, nil)
+	require.NoError(t, err)
+	assert.False(t, got.Enabled, "the refused enable changes nothing")
+
+	exec(t, `UPDATE directory.wbt_user SET deleted_at = NULL WHERE id = $1`, f.other)
+	require.NoError(t, enable(), "one active user is enough")
+
+	// Only the switch to On is checked: an enabled plan can still be edited and disabled.
+	exec(t, `UPDATE directory.wbt_user SET deleted_at = now() WHERE id = $1`, f.other)
+
+	_, err = patchPlan(f.dc, out.ID, &model.Plan{Priority: 9}, model.PlanMaskPriority)
+	require.NoError(t, err)
+
+	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
+	require.NoError(t, err)
+}
+
+func TestPlanEnableWithTeamOnly(t *testing.T) {
+	f := newFixture(t)
+	in := samplePlan(f, create(t, f, "Form"), "Team only")
+	in.EvaluatorUserIDs = nil
+	out := createPlan(t, in, f.dc)
+
+	_, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
+	require.NoError(t, err)
+}
+
 func TestPlanPatchScorecardChecks(t *testing.T) {
 	f := newFixture(t)
 	sc := create(t, f, "Form")
@@ -253,7 +294,7 @@ func TestPlanPatchScorecardChecks(t *testing.T) {
 	out := createPlan(t, in, f.dc)
 
 	_, err := patchPlan(f.dc, out.ID, &model.Plan{Types: []model.InteractionType{model.InteractionTypeChat}}, model.PlanMaskTypes)
-	requireCode(t, err, "audit.plan.scorecard.types", codes.InvalidArgument)
+	requireCode(t, err, "audit.plan.scorecard_types_unsupported", codes.InvalidArgument)
 
 	exec(t, `UPDATE audit.scorecard SET enabled = false WHERE id = $1`, sc.ID)
 
@@ -278,13 +319,13 @@ func TestPlanPatchErrorRollsBack(t *testing.T) {
 	out := createPlan(t, samplePlan(f, create(t, f, "Form"), "Stable"), f.dc)
 
 	_, err := patchPlan(f.dc, out.ID, &model.Plan{Name: "x"}, model.PlanMaskName)
-	requireCode(t, err, "audit.plan.name", codes.InvalidArgument)
+	requireCode(t, err, "audit.plan.name_length", codes.InvalidArgument)
 
 	_, err = patchPlan(f.dc, out.ID, &model.Plan{Name: "Renamed", EvaluatorUserIDs: []int64{g.owner}},
 		model.PlanMaskName, model.PlanMaskEvaluators)
 	requireCode(t, err, "audit.plan.evaluator_unknown", codes.InvalidArgument)
 
-	got, err := newPlanStore().Read(context.Background(), f.dc, out.ID)
+	got, err := newPlanStore().Get(context.Background(), f.dc, out.ID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, out, got)
 }
@@ -335,7 +376,7 @@ func TestPlanSearch(t *testing.T) {
 		{"scorecard", model.PlanSearch{ScorecardIDs: []int64{int64(zeta.ID)}}, []string{"Calls plan"}},
 		{"enabled", model.PlanSearch{Enabled: &yes}, []string{"Calls plan"}},
 		{"disabled", model.PlanSearch{Enabled: &no, Sort: "name"}, []string{"Chats plan", "Mixed plan"}},
-		{"ids", model.PlanSearch{IDs: []int64{int64(callsOut.ID)}}, []string{"Calls plan"}},
+		{"ids", model.PlanSearch{IDs: []int64{callsOut.ID}}, []string{"Calls plan"}},
 		{"sort by scorecard name", model.PlanSearch{Sort: "scorecard,name"},
 			[]string{"Chats plan", "Mixed plan", "Calls plan"}},
 		{"sort by scorecard name descending", model.PlanSearch{Sort: "-scorecard,-name"},
@@ -348,11 +389,30 @@ func TestPlanSearch(t *testing.T) {
 		})
 	}
 
-	_, _, err = newPlanStore().Search(ctx, f.dc, &model.PlanSearch{Sort: "evaluators"})
+	_, _, err = newPlanStore().List(ctx, f.dc, &model.PlanSearch{Sort: "evaluators"})
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 
-	_, _, err = newPlanStore().Search(ctx, f.dc, &model.PlanSearch{Fields: []string{"secret"}})
+	_, _, err = newPlanStore().List(ctx, f.dc, &model.PlanSearch{Fields: []string{"secret"}})
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
+}
+
+func TestPlanGetFields(t *testing.T) {
+	f := newFixture(t)
+	out := createPlan(t, samplePlan(f, create(t, f, "Form"), "Fields"), f.dc)
+	s := newPlanStore()
+	ctx := context.Background()
+
+	got, err := s.Get(ctx, f.dc, out.ID, []string{"name"})
+	require.NoError(t, err)
+	assert.Equal(t, "Fields", got.Name)
+	assert.Equal(t, "Form", got.Scorecard.Name)
+	assert.Nil(t, got.Conditions)
+	assert.Nil(t, got.EvaluatorUsers)
+
+	got, err = s.Get(ctx, f.dc, out.ID, []string{"conditions", "volume_percent", "due_in_sec"})
+	require.NoError(t, err)
+	assert.Len(t, got.Conditions, 1)
+	assert.Nil(t, got.EvaluatorUsers)
 }
 
 func TestPlanSearchPaging(t *testing.T) {
@@ -366,13 +426,13 @@ func TestPlanSearchPaging(t *testing.T) {
 	s := newPlanStore()
 	ctx := context.Background()
 
-	page, next, err := s.Search(ctx, f.dc, &model.PlanSearch{Size: 2, Page: 1, Sort: "name"})
+	page, next, err := s.List(ctx, f.dc, &model.PlanSearch{Size: 2, Page: 1, Sort: "name"})
 	require.NoError(t, err)
 	assert.True(t, next)
 	require.Len(t, page, 2)
 	assert.Equal(t, "A plan", page[0].Name)
 
-	page, next, err = s.Search(ctx, f.dc, &model.PlanSearch{Size: 2, Page: 2, Sort: "name"})
+	page, next, err = s.List(ctx, f.dc, &model.PlanSearch{Size: 2, Page: 2, Sort: "name"})
 	require.NoError(t, err)
 	assert.False(t, next)
 	require.Len(t, page, 1)
@@ -386,7 +446,7 @@ func TestPlanSearchFields(t *testing.T) {
 	s := newPlanStore()
 	ctx := context.Background()
 
-	items, _, err := s.Search(ctx, f.dc, &model.PlanSearch{})
+	items, _, err := s.List(ctx, f.dc, &model.PlanSearch{})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Nil(t, items[0].Conditions, "conditions only when listed")
@@ -394,16 +454,16 @@ func TestPlanSearchFields(t *testing.T) {
 	assert.Len(t, items[0].EvaluatorTeams, 1)
 	assert.Equal(t, "Form", items[0].Scorecard.Name)
 
-	items, _, err = s.Search(ctx, f.dc, &model.PlanSearch{Fields: []string{"name"}})
+	items, _, err = s.List(ctx, f.dc, &model.PlanSearch{Fields: []string{"name"}})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Nil(t, items[0].EvaluatorUsers, "evaluators only when listed")
 	assert.Nil(t, items[0].EvaluatorUserIDs)
 	assert.Nil(t, items[0].Conditions)
 	assert.Equal(t, "Form", items[0].Scorecard.Name, "the scorecard lookup always comes back")
-	assert.Equal(t, int16(50), items[0].Volume, "scalar fields always come back")
+	assert.Equal(t, int16(50), items[0].VolumePercent, "scalar fields always come back")
 
-	items, _, err = s.Search(ctx, f.dc, &model.PlanSearch{Fields: []string{"conditions"}})
+	items, _, err = s.List(ctx, f.dc, &model.PlanSearch{Fields: []string{"conditions"}})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	require.Len(t, items[0].Conditions, 1)
@@ -438,7 +498,7 @@ func TestPlanEvaluatorCascade(t *testing.T) {
 	exec(t, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
 	exec(t, `DELETE FROM directory.wbt_user WHERE id = $1`, f.other)
 
-	got, err := newPlanStore().Read(context.Background(), f.dc, out.ID)
+	got, err := newPlanStore().Get(context.Background(), f.dc, out.ID, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []int64{f.owner}, got.EvaluatorUserIDs)
 	assert.Empty(t, got.EvaluatorTeamIDs)
@@ -486,7 +546,7 @@ func TestScorecardDisableBlockedByEnabledPlan(t *testing.T) {
 	plan := createPlan(t, in, f.dc)
 
 	_, err := disableScorecard(f.dc, sc.ID)
-	requireCode(t, err, "audit.scorecard.used_by_plan", codes.FailedPrecondition)
+	requireCode(t, err, "audit.scorecard.used_by_enabled_plan", codes.FailedPrecondition)
 
 	got, err := newStore().Read(context.Background(), f.dc, sc.ID, nil)
 	require.NoError(t, err)
@@ -559,7 +619,7 @@ func TestScorecardDisableWaitsForPlanEnable(t *testing.T) {
 	require.True(t, waitForLockWaiters(t, 1, "FOR UPDATE OF s"))
 	require.NoError(t, tx.Commit(ctx))
 
-	requireCode(t, <-done, "audit.scorecard.used_by_plan", codes.FailedPrecondition)
+	requireCode(t, <-done, "audit.scorecard.used_by_enabled_plan", codes.FailedPrecondition)
 }
 
 func newPlanStore() *PlanStore { return NewPlanStore(testPM) }
@@ -568,7 +628,7 @@ func newPlanStore() *PlanStore { return NewPlanStore(testPM) }
 func samplePlan(f fixture, sc *model.ScorecardView, name string) *model.Plan {
 	due := 48 * time.Hour
 	p := &model.Plan{
-		Name: name, Description: "desc", Priority: 1, Volume: 50, DueIn: &due,
+		Name: name, Description: "desc", Priority: 1, VolumePercent: 50, DueIn: &due,
 		Types:            []model.InteractionType{model.InteractionTypeCall},
 		Conditions:       []model.Condition{{Column: "queue", Value: json.RawMessage(`[1,2]`)}},
 		ScorecardID:      sc.ID,
@@ -592,7 +652,7 @@ func createPlan(t *testing.T, in *model.Plan, dc int64) *model.PlanView {
 }
 
 // patchPlan applies the mask fields of in, as UpdatePlan does.
-func patchPlan(dc int64, id int32, in *model.Plan, mask ...string) (*model.PlanView, error) {
+func patchPlan(dc, id int64, in *model.Plan, mask ...string) (*model.PlanView, error) {
 	return newPlanStore().Patch(context.Background(), dc, id, func(p *model.Plan) error {
 		p.Merge(in, mask)
 		p.UpdatedBy = in.UpdatedBy
@@ -605,7 +665,7 @@ func patchPlan(dc int64, id int32, in *model.Plan, mask ...string) (*model.PlanV
 func searchPlanNames(t *testing.T, dc int64, p model.PlanSearch) []string {
 	t.Helper()
 
-	items, _, err := newPlanStore().Search(context.Background(), dc, &p)
+	items, _, err := newPlanStore().List(context.Background(), dc, &p)
 	require.NoError(t, err)
 
 	out := make([]string, 0, len(items))
@@ -616,7 +676,7 @@ func searchPlanNames(t *testing.T, dc int64, p model.PlanSearch) []string {
 	return out
 }
 
-func countPlanRows(t *testing.T, table string, planID int32) int {
+func countPlanRows(t *testing.T, table string, planID int64) int {
 	t.Helper()
 
 	db, err := testPM.Primary()

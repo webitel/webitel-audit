@@ -10,8 +10,8 @@ import (
 
 type PlanStore interface {
 	Create(ctx context.Context, domainID int64, in *model.Plan) (*model.PlanView, error)
-	Read(ctx context.Context, domainID int64, id int32) (*model.PlanView, error)
-	Search(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error)
-	Patch(ctx context.Context, domainID int64, id int32, mutate func(p *model.Plan) error) (*model.PlanView, error)
-	Delete(ctx context.Context, domainID int64, id int32) error
+	Get(ctx context.Context, domainID, id int64, fields []string) (*model.PlanView, error)
+	List(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error)
+	Patch(ctx context.Context, domainID, id int64, mutate func(p *model.Plan) error) (*model.PlanView, error)
+	Delete(ctx context.Context, domainID, id int64) error
 }

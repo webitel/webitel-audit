@@ -1,6 +1,6 @@
 -- +goose Up
 CREATE TABLE audit.plan (
-    id                    int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id                    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     domain_id             bigint NOT NULL REFERENCES directory.wbt_domain (dc) ON DELETE CASCADE,
     name                  text NOT NULL,
     description           text NULL,
@@ -24,14 +24,14 @@ CREATE TABLE audit.plan (
 );
 
 CREATE TABLE audit.plan_evaluator_user (
-    plan_id   int NOT NULL REFERENCES audit.plan (id) ON DELETE CASCADE,
+    plan_id   bigint NOT NULL REFERENCES audit.plan (id) ON DELETE CASCADE,
     user_id   bigint NOT NULL REFERENCES directory.wbt_user (id) ON DELETE CASCADE,
     domain_id bigint NOT NULL,
     PRIMARY KEY (plan_id, user_id)
 );
 
 CREATE TABLE audit.plan_evaluator_team (
-    plan_id   int NOT NULL REFERENCES audit.plan (id) ON DELETE CASCADE,
+    plan_id   bigint NOT NULL REFERENCES audit.plan (id) ON DELETE CASCADE,
     team_id   bigint NOT NULL REFERENCES call_center.cc_team (id) ON DELETE CASCADE,
     domain_id bigint NOT NULL,
     PRIMARY KEY (plan_id, team_id)

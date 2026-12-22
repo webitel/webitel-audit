@@ -12,7 +12,6 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 	reflect "reflect"
 	sync "sync"
@@ -26,55 +25,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type DueUnit int32
-
-const (
-	DueUnit_DUE_UNIT_UNSPECIFIED DueUnit = 0
-	DueUnit_DUE_UNIT_HOUR        DueUnit = 1
-	DueUnit_DUE_UNIT_DAY         DueUnit = 2
-)
-
-// Enum value maps for DueUnit.
-var (
-	DueUnit_name = map[int32]string{
-		0: "DUE_UNIT_UNSPECIFIED",
-		1: "DUE_UNIT_HOUR",
-		2: "DUE_UNIT_DAY",
-	}
-	DueUnit_value = map[string]int32{
-		"DUE_UNIT_UNSPECIFIED": 0,
-		"DUE_UNIT_HOUR":        1,
-		"DUE_UNIT_DAY":         2,
-	}
-)
-
-func (x DueUnit) Enum() *DueUnit {
-	p := new(DueUnit)
-	*p = x
-	return p
-}
-
-func (x DueUnit) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (DueUnit) Descriptor() protoreflect.EnumDescriptor {
-	return file_webitel_audit_v1_plan_proto_enumTypes[0].Descriptor()
-}
-
-func (DueUnit) Type() protoreflect.EnumType {
-	return &file_webitel_audit_v1_plan_proto_enumTypes[0]
-}
-
-func (x DueUnit) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use DueUnit.Descriptor instead.
-func (DueUnit) EnumDescriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{0}
-}
-
 type Plan struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Output only.
@@ -87,26 +37,27 @@ type Plan struct {
 	UpdatedAt int64 `protobuf:"varint,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Output only.
 	UpdatedBy *Lookup `protobuf:"bytes,5,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
-	// 3 to 256 characters, unique in the domain.
+	// Required. 3 to 256 characters, unique in the domain.
 	Name        string `protobuf:"bytes,6,opt,name=name,proto3" json:"name,omitempty"`
 	Description string `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
-	// Create takes the value as sent; a new plan is disabled unless the client sets it.
+	// Create takes the value as sent; a new plan is disabled unless the client sets it. Enabling needs an enabled
+	// scorecard and at least one evaluator that is not deleted.
 	Enabled bool `protobuf:"varint,8,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// Output only. Unix ms of the last switch to enabled; 0 while the plan has never been enabled.
 	EnabledAt int64 `protobuf:"varint,9,opt,name=enabled_at,json=enabledAt,proto3" json:"enabled_at,omitempty"`
-	// At least one on write.
+	// Required. At least one.
 	Types []InteractionType `protobuf:"varint,10,rep,packed,name=types,proto3,enum=webitel.audit.v1.InteractionType" json:"types,omitempty"`
 	// 0 or more; the plan with the highest priority wins when several plans match an interaction.
 	Priority int32 `protobuf:"varint,11,opt,name=priority,proto3" json:"priority,omitempty"`
-	// At least one on write. An interaction matches when it matches every condition.
+	// Required. At least one. An interaction matches when it matches every condition.
 	Conditions []*Condition `protobuf:"bytes,12,rep,name=conditions,proto3" json:"conditions,omitempty"`
-	// At least one user or team on write.
+	// Required. At least one user or team.
 	Evaluators *Evaluators `protobuf:"bytes,13,opt,name=evaluators,proto3" json:"evaluators,omitempty"`
-	// Required on write: percent of the matching interactions to evaluate, 1 to 100; 100 is all of them. 0 is rejected.
-	Volume int32 `protobuf:"varint,14,opt,name=volume,proto3" json:"volume,omitempty"`
-	// Time to evaluate an assigned interaction; unset means no due date.
-	DueIn *DueIn `protobuf:"bytes,15,opt,name=due_in,json=dueIn,proto3" json:"due_in,omitempty"`
-	// Required on write; on input only id is read. The scorecard must support every type of the plan.
+	// Required. Percent of the matching interactions to evaluate, 1 to 100; 100 is all of them.
+	VolumePercent int32 `protobuf:"varint,14,opt,name=volume_percent,json=volumePercent,proto3" json:"volume_percent,omitempty"`
+	// Time to evaluate an assigned interaction, a whole number of hours in seconds; 0 means no due date.
+	DueInSec int32 `protobuf:"varint,15,opt,name=due_in_sec,json=dueInSec,proto3" json:"due_in_sec,omitempty"`
+	// Required. On input only id is read. The scorecard must support every type of the plan.
 	Scorecard *Lookup `protobuf:"bytes,16,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
 	// The evaluator may rate with another scorecard that supports the interaction type.
 	AllowOtherScorecard bool `protobuf:"varint,17,opt,name=allow_other_scorecard,json=allowOtherScorecard,proto3" json:"allow_other_scorecard,omitempty"`
@@ -237,18 +188,18 @@ func (x *Plan) GetEvaluators() *Evaluators {
 	return nil
 }
 
-func (x *Plan) GetVolume() int32 {
+func (x *Plan) GetVolumePercent() int32 {
 	if x != nil {
-		return x.Volume
+		return x.VolumePercent
 	}
 	return 0
 }
 
-func (x *Plan) GetDueIn() *DueIn {
+func (x *Plan) GetDueInSec() int32 {
 	if x != nil {
-		return x.DueIn
+		return x.DueInSec
 	}
-	return nil
+	return 0
 }
 
 func (x *Plan) GetScorecard() *Lookup {
@@ -273,11 +224,10 @@ func (x *Plan) GetTranscribe() bool {
 }
 
 // Condition is one interaction filter of a plan.
-// WIP, not final shape: columns and values will follow the Interactions filters and the plan engine.
 type Condition struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Column string                 `protobuf:"bytes,1,opt,name=column,proto3" json:"column,omitempty"`
-	// Any JSON value; its shape depends on the column.
+	// Any JSON value, up to 2 KiB; its shape depends on the column.
 	Value         *structpb.Value `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -382,59 +332,6 @@ func (x *Evaluators) GetTeams() []*Lookup {
 	return nil
 }
 
-// DueIn is a positive number of hours or days. On read, days when the time is a whole number of days, otherwise hours.
-type DueIn struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Value         int64                  `protobuf:"varint,1,opt,name=value,proto3" json:"value,omitempty"`
-	Unit          DueUnit                `protobuf:"varint,2,opt,name=unit,proto3,enum=webitel.audit.v1.DueUnit" json:"unit,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DueIn) Reset() {
-	*x = DueIn{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DueIn) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DueIn) ProtoMessage() {}
-
-func (x *DueIn) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DueIn.ProtoReflect.Descriptor instead.
-func (*DueIn) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *DueIn) GetValue() int64 {
-	if x != nil {
-		return x.Value
-	}
-	return 0
-}
-
-func (x *DueIn) GetUnit() DueUnit {
-	if x != nil {
-		return x.Unit
-	}
-	return DueUnit_DUE_UNIT_UNSPECIFIED
-}
-
 type CreatePlanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Plan          *Plan                  `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
@@ -444,7 +341,7 @@ type CreatePlanRequest struct {
 
 func (x *CreatePlanRequest) Reset() {
 	*x = CreatePlanRequest{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[4]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -456,7 +353,7 @@ func (x *CreatePlanRequest) String() string {
 func (*CreatePlanRequest) ProtoMessage() {}
 
 func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[4]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -469,7 +366,7 @@ func (x *CreatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanRequest.ProtoReflect.Descriptor instead.
 func (*CreatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{4}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CreatePlanRequest) GetPlan() *Plan {
@@ -479,28 +376,31 @@ func (x *CreatePlanRequest) GetPlan() *Plan {
 	return nil
 }
 
-type ReadPlanRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+type GetPlanRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Fields to return. Empty returns every field. Otherwise scalar fields and scorecard always come back, evaluators
+	// and conditions only when listed.
+	Fields        []string `protobuf:"bytes,2,rep,name=fields,proto3" json:"fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadPlanRequest) Reset() {
-	*x = ReadPlanRequest{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[5]
+func (x *GetPlanRequest) Reset() {
+	*x = GetPlanRequest{}
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadPlanRequest) String() string {
+func (x *GetPlanRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadPlanRequest) ProtoMessage() {}
+func (*GetPlanRequest) ProtoMessage() {}
 
-func (x *ReadPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[5]
+func (x *GetPlanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -511,33 +411,41 @@ func (x *ReadPlanRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadPlanRequest.ProtoReflect.Descriptor instead.
-func (*ReadPlanRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{5}
+// Deprecated: Use GetPlanRequest.ProtoReflect.Descriptor instead.
+func (*GetPlanRequest) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *ReadPlanRequest) GetId() int64 {
+func (x *GetPlanRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
 	return 0
 }
 
+func (x *GetPlanRequest) GetFields() []string {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
 type UpdatePlanRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	Plan  *Plan                  `protobuf:"bytes,2,opt,name=plan,proto3" json:"plan,omitempty"`
-	// Fields of plan to change: name, description, enabled, types, priority, conditions, evaluators, volume, due_in,
-	// scorecard, allow_other_scorecard, transcribe; "*" is all of them. Required: an empty mask is rejected. A listed
-	// field is replaced as sent (an omitted value clears it; evaluators replaces users and teams together).
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Fields of the plan to change: name, description, enabled, types, priority, conditions, evaluators, volume_percent,
+	// due_in_sec, scorecard, allow_other_scorecard, transcribe; "*" is all of them. Required: an empty mask is rejected.
+	// A listed field is replaced as sent, evaluators with its users and teams together: an empty value clears an optional
+	// field and is rejected for a required one.
+	XJsonMask     []string `protobuf:"bytes,3,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdatePlanRequest) Reset() {
 	*x = UpdatePlanRequest{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[6]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -549,7 +457,7 @@ func (x *UpdatePlanRequest) String() string {
 func (*UpdatePlanRequest) ProtoMessage() {}
 
 func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[6]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -562,7 +470,7 @@ func (x *UpdatePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanRequest.ProtoReflect.Descriptor instead.
 func (*UpdatePlanRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{6}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *UpdatePlanRequest) GetId() int64 {
@@ -579,9 +487,9 @@ func (x *UpdatePlanRequest) GetPlan() *Plan {
 	return nil
 }
 
-func (x *UpdatePlanRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdatePlanRequest) GetXJsonMask() []string {
 	if x != nil {
-		return x.UpdateMask
+		return x.XJsonMask
 	}
 	return nil
 }
@@ -595,7 +503,7 @@ type DeletePlanRequest struct {
 
 func (x *DeletePlanRequest) Reset() {
 	*x = DeletePlanRequest{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -607,7 +515,7 @@ func (x *DeletePlanRequest) String() string {
 func (*DeletePlanRequest) ProtoMessage() {}
 
 func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[7]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -620,7 +528,7 @@ func (x *DeletePlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanRequest.ProtoReflect.Descriptor instead.
 func (*DeletePlanRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{7}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DeletePlanRequest) GetId() int64 {
@@ -639,7 +547,7 @@ type CreatePlanResponse struct {
 
 func (x *CreatePlanResponse) Reset() {
 	*x = CreatePlanResponse{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[8]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -651,7 +559,7 @@ func (x *CreatePlanResponse) String() string {
 func (*CreatePlanResponse) ProtoMessage() {}
 
 func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[8]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -664,7 +572,7 @@ func (x *CreatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreatePlanResponse.ProtoReflect.Descriptor instead.
 func (*CreatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{8}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreatePlanResponse) GetPlan() *Plan {
@@ -674,28 +582,28 @@ func (x *CreatePlanResponse) GetPlan() *Plan {
 	return nil
 }
 
-type ReadPlanResponse struct {
+type GetPlanResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Plan          *Plan                  `protobuf:"bytes,1,opt,name=plan,proto3" json:"plan,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadPlanResponse) Reset() {
-	*x = ReadPlanResponse{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[9]
+func (x *GetPlanResponse) Reset() {
+	*x = GetPlanResponse{}
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadPlanResponse) String() string {
+func (x *GetPlanResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadPlanResponse) ProtoMessage() {}
+func (*GetPlanResponse) ProtoMessage() {}
 
-func (x *ReadPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[9]
+func (x *GetPlanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,12 +614,12 @@ func (x *ReadPlanResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadPlanResponse.ProtoReflect.Descriptor instead.
-func (*ReadPlanResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{9}
+// Deprecated: Use GetPlanResponse.ProtoReflect.Descriptor instead.
+func (*GetPlanResponse) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *ReadPlanResponse) GetPlan() *Plan {
+func (x *GetPlanResponse) GetPlan() *Plan {
 	if x != nil {
 		return x.Plan
 	}
@@ -727,7 +635,7 @@ type UpdatePlanResponse struct {
 
 func (x *UpdatePlanResponse) Reset() {
 	*x = UpdatePlanResponse{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +647,7 @@ func (x *UpdatePlanResponse) String() string {
 func (*UpdatePlanResponse) ProtoMessage() {}
 
 func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[10]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +660,7 @@ func (x *UpdatePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdatePlanResponse.ProtoReflect.Descriptor instead.
 func (*UpdatePlanResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{10}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *UpdatePlanResponse) GetPlan() *Plan {
@@ -770,7 +678,7 @@ type DeletePlanResponse struct {
 
 func (x *DeletePlanResponse) Reset() {
 	*x = DeletePlanResponse{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[11]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -782,7 +690,7 @@ func (x *DeletePlanResponse) String() string {
 func (*DeletePlanResponse) ProtoMessage() {}
 
 func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[11]
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -795,10 +703,10 @@ func (x *DeletePlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePlanResponse.ProtoReflect.Descriptor instead.
 func (*DeletePlanResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{11}
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{10}
 }
 
-type SearchPlansRequest struct {
+type ListPlansRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Page number, starting from 1. Empty returns the first page.
 	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
@@ -823,21 +731,21 @@ type SearchPlansRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchPlansRequest) Reset() {
-	*x = SearchPlansRequest{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[12]
+func (x *ListPlansRequest) Reset() {
+	*x = ListPlansRequest{}
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchPlansRequest) String() string {
+func (x *ListPlansRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchPlansRequest) ProtoMessage() {}
+func (*ListPlansRequest) ProtoMessage() {}
 
-func (x *SearchPlansRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[12]
+func (x *ListPlansRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -848,75 +756,75 @@ func (x *SearchPlansRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchPlansRequest.ProtoReflect.Descriptor instead.
-func (*SearchPlansRequest) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{12}
+// Deprecated: Use ListPlansRequest.ProtoReflect.Descriptor instead.
+func (*ListPlansRequest) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *SearchPlansRequest) GetPage() int32 {
+func (x *ListPlansRequest) GetPage() int32 {
 	if x != nil {
 		return x.Page
 	}
 	return 0
 }
 
-func (x *SearchPlansRequest) GetSize() int32 {
+func (x *ListPlansRequest) GetSize() int32 {
 	if x != nil {
 		return x.Size
 	}
 	return 0
 }
 
-func (x *SearchPlansRequest) GetQ() string {
+func (x *ListPlansRequest) GetQ() string {
 	if x != nil {
 		return x.Q
 	}
 	return ""
 }
 
-func (x *SearchPlansRequest) GetSort() string {
+func (x *ListPlansRequest) GetSort() string {
 	if x != nil {
 		return x.Sort
 	}
 	return ""
 }
 
-func (x *SearchPlansRequest) GetFields() []string {
+func (x *ListPlansRequest) GetFields() []string {
 	if x != nil {
 		return x.Fields
 	}
 	return nil
 }
 
-func (x *SearchPlansRequest) GetIds() []int64 {
+func (x *ListPlansRequest) GetIds() []int64 {
 	if x != nil {
 		return x.Ids
 	}
 	return nil
 }
 
-func (x *SearchPlansRequest) GetTypes() []InteractionType {
+func (x *ListPlansRequest) GetTypes() []InteractionType {
 	if x != nil {
 		return x.Types
 	}
 	return nil
 }
 
-func (x *SearchPlansRequest) GetScorecardIds() []int64 {
+func (x *ListPlansRequest) GetScorecardIds() []int64 {
 	if x != nil {
 		return x.ScorecardIds
 	}
 	return nil
 }
 
-func (x *SearchPlansRequest) GetEnabled() bool {
+func (x *ListPlansRequest) GetEnabled() bool {
 	if x != nil && x.Enabled != nil {
 		return *x.Enabled
 	}
 	return false
 }
 
-type SearchPlansResponse struct {
+type ListPlansResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Next          bool                   `protobuf:"varint,1,opt,name=next,proto3" json:"next,omitempty"`
 	Items         []*Plan                `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
@@ -924,21 +832,21 @@ type SearchPlansResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchPlansResponse) Reset() {
-	*x = SearchPlansResponse{}
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[13]
+func (x *ListPlansResponse) Reset() {
+	*x = ListPlansResponse{}
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchPlansResponse) String() string {
+func (x *ListPlansResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchPlansResponse) ProtoMessage() {}
+func (*ListPlansResponse) ProtoMessage() {}
 
-func (x *SearchPlansResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_webitel_audit_v1_plan_proto_msgTypes[13]
+func (x *ListPlansResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_webitel_audit_v1_plan_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -949,19 +857,19 @@ func (x *SearchPlansResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchPlansResponse.ProtoReflect.Descriptor instead.
-func (*SearchPlansResponse) Descriptor() ([]byte, []int) {
-	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{13}
+// Deprecated: Use ListPlansResponse.ProtoReflect.Descriptor instead.
+func (*ListPlansResponse) Descriptor() ([]byte, []int) {
+	return file_webitel_audit_v1_plan_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *SearchPlansResponse) GetNext() bool {
+func (x *ListPlansResponse) GetNext() bool {
 	if x != nil {
 		return x.Next
 	}
 	return false
 }
 
-func (x *SearchPlansResponse) GetItems() []*Plan {
+func (x *ListPlansResponse) GetItems() []*Plan {
 	if x != nil {
 		return x.Items
 	}
@@ -972,7 +880,7 @@ var File_webitel_audit_v1_plan_proto protoreflect.FileDescriptor
 
 const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x1bwebitel/audit/v1/plan.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"\x81\x06\n" +
+	"\x1bwebitel/audit/v1/plan.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"\xf2\x06\n" +
 	"\x04Plan\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -991,15 +899,17 @@ const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"enabled_at\x18\t \x01(\x03R\tenabledAt\x12J\n" +
 	"\x05types\x18\n" +
 	" \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x11\xbaH\x0e\x92\x01\v\x18\x01\"\a\x82\x01\x04\x10\x01 \x00R\x05types\x12#\n" +
-	"\bpriority\x18\v \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpriority\x12;\n" +
+	"\bpriority\x18\v \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\bpriority\x12E\n" +
 	"\n" +
-	"conditions\x18\f \x03(\v2\x1b.webitel.audit.v1.ConditionR\n" +
+	"conditions\x18\f \x03(\v2\x1b.webitel.audit.v1.ConditionB\b\xbaH\x05\x92\x01\x02\x102R\n" +
 	"conditions\x12<\n" +
 	"\n" +
 	"evaluators\x18\r \x01(\v2\x1c.webitel.audit.v1.EvaluatorsR\n" +
-	"evaluators\x12$\n" +
-	"\x06volume\x18\x0e \x01(\x05B\f\xbaH\t\xd8\x01\x01\x1a\x04\x18d(\x01R\x06volume\x12.\n" +
-	"\x06due_in\x18\x0f \x01(\v2\x17.webitel.audit.v1.DueInR\x05dueIn\x12-\n" +
+	"evaluators\x123\n" +
+	"\x0evolume_percent\x18\x0e \x01(\x05B\f\xbaH\t\xd8\x01\x01\x1a\x04\x18d(\x01R\rvolumePercent\x12\x85\x01\n" +
+	"\n" +
+	"due_in_sec\x18\x0f \x01(\x05Bg\xbaHd\xba\x01]\n" +
+	"\x1daudit.plan.due_in_whole_hours\x12*due_in_sec must be a whole number of hours\x1a\x10this % 3600 == 0\x1a\x02(\x00R\bdueInSec\x12-\n" +
 	"\tscorecard\x18\x10 \x01(\v2\x0f.general.LookupR\tscorecard\x122\n" +
 	"\x15allow_other_scorecard\x18\x11 \x01(\bR\x13allowOtherScorecard\x12\x1e\n" +
 	"\n" +
@@ -1012,30 +922,32 @@ const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\n" +
 	"Evaluators\x12%\n" +
 	"\x05users\x18\x01 \x03(\v2\x0f.general.LookupR\x05users\x12%\n" +
-	"\x05teams\x18\x02 \x03(\v2\x0f.general.LookupR\x05teams\"a\n" +
-	"\x05DueIn\x12\x1d\n" +
-	"\x05value\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x05value\x129\n" +
-	"\x04unit\x18\x02 \x01(\x0e2\x19.webitel.audit.v1.DueUnitB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x04unit\"G\n" +
+	"\x05teams\x18\x02 \x03(\v2\x0f.general.LookupR\x05teams\"\xb3\x05\n" +
 	"\x11CreatePlanRequest\x122\n" +
-	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanB\x06\xbaH\x03\xc8\x01\x01R\x04plan\"*\n" +
-	"\x0fReadPlanRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"\xa5\x01\n" +
+	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanB\x06\xbaH\x03\xc8\x01\x01R\x04plan:\xe9\x04\xbaH\xe5\x04\x1aB\n" +
+	"\x18audit.plan.name_required\x12\x10name is required\x1a\x14this.plan.name != ''\x1ab\n" +
+	"\x19audit.plan.types_required\x12)at least one interaction type is required\x1a\x1athis.plan.types.size() > 0\x1ae\n" +
+	"\x1eaudit.plan.conditions_required\x12\"at least one condition is required\x1a\x1fthis.plan.conditions.size() > 0\x1a\x9c\x01\n" +
+	"\x1eaudit.plan.evaluators_required\x12/at least one evaluator user or team is required\x1aIthis.plan.evaluators.users.size() + this.plan.evaluators.teams.size() > 0\x1a^\n" +
+	"\"audit.plan.volume_percent_required\x12\x1avolume_percent is required\x1a\x1cthis.plan.volume_percent > 0\x1aU\n" +
+	"\x1daudit.plan.scorecard_required\x12\x18scorecard.id is required\x1a\x1athis.plan.scorecard.id > 0\"A\n" +
+	"\x0eGetPlanRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x12\x16\n" +
+	"\x06fields\x18\x02 \x03(\tR\x06fields\"\x8a\x01\n" +
 	"\x11UpdatePlanRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x122\n" +
-	"\x04plan\x18\x02 \x01(\v2\x16.webitel.audit.v1.PlanB\x06\xbaH\x03\xc8\x01\x01R\x04plan\x12C\n" +
-	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"updateMask\",\n" +
+	"\x04plan\x18\x02 \x01(\v2\x16.webitel.audit.v1.PlanB\x06\xbaH\x03\xc8\x01\x01R\x04plan\x12(\n" +
+	"\vx_json_mask\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\txJsonMask\",\n" +
 	"\x11DeletePlanRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"@\n" +
 	"\x12CreatePlanResponse\x12*\n" +
-	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanR\x04plan\">\n" +
-	"\x10ReadPlanResponse\x12*\n" +
+	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanR\x04plan\"=\n" +
+	"\x0fGetPlanResponse\x12*\n" +
 	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanR\x04plan\"@\n" +
 	"\x12UpdatePlanResponse\x12*\n" +
 	"\x04plan\x18\x01 \x01(\v2\x16.webitel.audit.v1.PlanR\x04plan\"\x14\n" +
-	"\x12DeletePlanResponse\"\xcb\x02\n" +
-	"\x12SearchPlansRequest\x12\x1b\n" +
+	"\x12DeletePlanResponse\"\xc9\x02\n" +
+	"\x10ListPlansRequest\x12\x1b\n" +
 	"\x04page\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x04page\x12\x1e\n" +
 	"\x04size\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\x04size\x12\f\n" +
@@ -1047,19 +959,15 @@ const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\rscorecard_ids\x18\b \x03(\x03B\b\xbaH\x05\x92\x01\x02\x10dR\fscorecardIds\x12\x1d\n" +
 	"\aenabled\x18\t \x01(\bH\x00R\aenabled\x88\x01\x01B\n" +
 	"\n" +
-	"\b_enabled\"W\n" +
-	"\x13SearchPlansResponse\x12\x12\n" +
+	"\b_enabled\"U\n" +
+	"\x11ListPlansResponse\x12\x12\n" +
 	"\x04next\x18\x01 \x01(\bR\x04next\x12,\n" +
-	"\x05items\x18\x02 \x03(\v2\x16.webitel.audit.v1.PlanR\x05items*H\n" +
-	"\aDueUnit\x12\x18\n" +
-	"\x14DUE_UNIT_UNSPECIFIED\x10\x00\x12\x11\n" +
-	"\rDUE_UNIT_HOUR\x10\x01\x12\x10\n" +
-	"\fDUE_UNIT_DAY\x10\x022\x99\x05\n" +
+	"\x05items\x18\x02 \x03(\v2\x16.webitel.audit.v1.PlanR\x05items2\x90\x05\n" +
 	"\vPlanService\x12z\n" +
 	"\n" +
-	"CreatePlan\x12#.webitel.audit.v1.CreatePlanRequest\x1a$.webitel.audit.v1.CreatePlanResponse\"!\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02\x17:\x04plan\"\x0f/v1/audit/plans\x12w\n" +
-	"\vSearchPlans\x12$.webitel.audit.v1.SearchPlansRequest\x1a%.webitel.audit.v1.SearchPlansResponse\"\x1b\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/audit/plans\x12s\n" +
-	"\bReadPlan\x12!.webitel.audit.v1.ReadPlanRequest\x1a\".webitel.audit.v1.ReadPlanResponse\" \x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/audit/plans/{id}\x12\x7f\n" +
+	"CreatePlan\x12#.webitel.audit.v1.CreatePlanRequest\x1a$.webitel.audit.v1.CreatePlanResponse\"!\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02\x17:\x04plan\"\x0f/v1/audit/plans\x12q\n" +
+	"\tListPlans\x12\".webitel.audit.v1.ListPlansRequest\x1a#.webitel.audit.v1.ListPlansResponse\"\x1b\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/audit/plans\x12p\n" +
+	"\aGetPlan\x12 .webitel.audit.v1.GetPlanRequest\x1a!.webitel.audit.v1.GetPlanResponse\" \x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/audit/plans/{id}\x12\x7f\n" +
 	"\n" +
 	"UpdatePlan\x12#.webitel.audit.v1.UpdatePlanRequest\x1a$.webitel.audit.v1.UpdatePlanResponse\"&\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02\x1c:\x04plan2\x14/v1/audit/plans/{id}\x12y\n" +
 	"\n" +
@@ -1078,64 +986,57 @@ func file_webitel_audit_v1_plan_proto_rawDescGZIP() []byte {
 	return file_webitel_audit_v1_plan_proto_rawDescData
 }
 
-var file_webitel_audit_v1_plan_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_webitel_audit_v1_plan_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_webitel_audit_v1_plan_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_webitel_audit_v1_plan_proto_goTypes = []any{
-	(DueUnit)(0),                  // 0: webitel.audit.v1.DueUnit
-	(*Plan)(nil),                  // 1: webitel.audit.v1.Plan
-	(*Condition)(nil),             // 2: webitel.audit.v1.Condition
-	(*Evaluators)(nil),            // 3: webitel.audit.v1.Evaluators
-	(*DueIn)(nil),                 // 4: webitel.audit.v1.DueIn
-	(*CreatePlanRequest)(nil),     // 5: webitel.audit.v1.CreatePlanRequest
-	(*ReadPlanRequest)(nil),       // 6: webitel.audit.v1.ReadPlanRequest
-	(*UpdatePlanRequest)(nil),     // 7: webitel.audit.v1.UpdatePlanRequest
-	(*DeletePlanRequest)(nil),     // 8: webitel.audit.v1.DeletePlanRequest
-	(*CreatePlanResponse)(nil),    // 9: webitel.audit.v1.CreatePlanResponse
-	(*ReadPlanResponse)(nil),      // 10: webitel.audit.v1.ReadPlanResponse
-	(*UpdatePlanResponse)(nil),    // 11: webitel.audit.v1.UpdatePlanResponse
-	(*DeletePlanResponse)(nil),    // 12: webitel.audit.v1.DeletePlanResponse
-	(*SearchPlansRequest)(nil),    // 13: webitel.audit.v1.SearchPlansRequest
-	(*SearchPlansResponse)(nil),   // 14: webitel.audit.v1.SearchPlansResponse
-	(*Lookup)(nil),                // 15: general.Lookup
-	(InteractionType)(0),          // 16: webitel.audit.v1.InteractionType
-	(*structpb.Value)(nil),        // 17: google.protobuf.Value
-	(*fieldmaskpb.FieldMask)(nil), // 18: google.protobuf.FieldMask
+	(*Plan)(nil),               // 0: webitel.audit.v1.Plan
+	(*Condition)(nil),          // 1: webitel.audit.v1.Condition
+	(*Evaluators)(nil),         // 2: webitel.audit.v1.Evaluators
+	(*CreatePlanRequest)(nil),  // 3: webitel.audit.v1.CreatePlanRequest
+	(*GetPlanRequest)(nil),     // 4: webitel.audit.v1.GetPlanRequest
+	(*UpdatePlanRequest)(nil),  // 5: webitel.audit.v1.UpdatePlanRequest
+	(*DeletePlanRequest)(nil),  // 6: webitel.audit.v1.DeletePlanRequest
+	(*CreatePlanResponse)(nil), // 7: webitel.audit.v1.CreatePlanResponse
+	(*GetPlanResponse)(nil),    // 8: webitel.audit.v1.GetPlanResponse
+	(*UpdatePlanResponse)(nil), // 9: webitel.audit.v1.UpdatePlanResponse
+	(*DeletePlanResponse)(nil), // 10: webitel.audit.v1.DeletePlanResponse
+	(*ListPlansRequest)(nil),   // 11: webitel.audit.v1.ListPlansRequest
+	(*ListPlansResponse)(nil),  // 12: webitel.audit.v1.ListPlansResponse
+	(*Lookup)(nil),             // 13: general.Lookup
+	(InteractionType)(0),       // 14: webitel.audit.v1.InteractionType
+	(*structpb.Value)(nil),     // 15: google.protobuf.Value
 }
 var file_webitel_audit_v1_plan_proto_depIdxs = []int32{
-	15, // 0: webitel.audit.v1.Plan.created_by:type_name -> general.Lookup
-	15, // 1: webitel.audit.v1.Plan.updated_by:type_name -> general.Lookup
-	16, // 2: webitel.audit.v1.Plan.types:type_name -> webitel.audit.v1.InteractionType
-	2,  // 3: webitel.audit.v1.Plan.conditions:type_name -> webitel.audit.v1.Condition
-	3,  // 4: webitel.audit.v1.Plan.evaluators:type_name -> webitel.audit.v1.Evaluators
-	4,  // 5: webitel.audit.v1.Plan.due_in:type_name -> webitel.audit.v1.DueIn
-	15, // 6: webitel.audit.v1.Plan.scorecard:type_name -> general.Lookup
-	17, // 7: webitel.audit.v1.Condition.value:type_name -> google.protobuf.Value
-	15, // 8: webitel.audit.v1.Evaluators.users:type_name -> general.Lookup
-	15, // 9: webitel.audit.v1.Evaluators.teams:type_name -> general.Lookup
-	0,  // 10: webitel.audit.v1.DueIn.unit:type_name -> webitel.audit.v1.DueUnit
-	1,  // 11: webitel.audit.v1.CreatePlanRequest.plan:type_name -> webitel.audit.v1.Plan
-	1,  // 12: webitel.audit.v1.UpdatePlanRequest.plan:type_name -> webitel.audit.v1.Plan
-	18, // 13: webitel.audit.v1.UpdatePlanRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 14: webitel.audit.v1.CreatePlanResponse.plan:type_name -> webitel.audit.v1.Plan
-	1,  // 15: webitel.audit.v1.ReadPlanResponse.plan:type_name -> webitel.audit.v1.Plan
-	1,  // 16: webitel.audit.v1.UpdatePlanResponse.plan:type_name -> webitel.audit.v1.Plan
-	16, // 17: webitel.audit.v1.SearchPlansRequest.types:type_name -> webitel.audit.v1.InteractionType
-	1,  // 18: webitel.audit.v1.SearchPlansResponse.items:type_name -> webitel.audit.v1.Plan
-	5,  // 19: webitel.audit.v1.PlanService.CreatePlan:input_type -> webitel.audit.v1.CreatePlanRequest
-	13, // 20: webitel.audit.v1.PlanService.SearchPlans:input_type -> webitel.audit.v1.SearchPlansRequest
-	6,  // 21: webitel.audit.v1.PlanService.ReadPlan:input_type -> webitel.audit.v1.ReadPlanRequest
-	7,  // 22: webitel.audit.v1.PlanService.UpdatePlan:input_type -> webitel.audit.v1.UpdatePlanRequest
-	8,  // 23: webitel.audit.v1.PlanService.DeletePlan:input_type -> webitel.audit.v1.DeletePlanRequest
-	9,  // 24: webitel.audit.v1.PlanService.CreatePlan:output_type -> webitel.audit.v1.CreatePlanResponse
-	14, // 25: webitel.audit.v1.PlanService.SearchPlans:output_type -> webitel.audit.v1.SearchPlansResponse
-	10, // 26: webitel.audit.v1.PlanService.ReadPlan:output_type -> webitel.audit.v1.ReadPlanResponse
-	11, // 27: webitel.audit.v1.PlanService.UpdatePlan:output_type -> webitel.audit.v1.UpdatePlanResponse
-	12, // 28: webitel.audit.v1.PlanService.DeletePlan:output_type -> webitel.audit.v1.DeletePlanResponse
-	24, // [24:29] is the sub-list for method output_type
-	19, // [19:24] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	13, // 0: webitel.audit.v1.Plan.created_by:type_name -> general.Lookup
+	13, // 1: webitel.audit.v1.Plan.updated_by:type_name -> general.Lookup
+	14, // 2: webitel.audit.v1.Plan.types:type_name -> webitel.audit.v1.InteractionType
+	1,  // 3: webitel.audit.v1.Plan.conditions:type_name -> webitel.audit.v1.Condition
+	2,  // 4: webitel.audit.v1.Plan.evaluators:type_name -> webitel.audit.v1.Evaluators
+	13, // 5: webitel.audit.v1.Plan.scorecard:type_name -> general.Lookup
+	15, // 6: webitel.audit.v1.Condition.value:type_name -> google.protobuf.Value
+	13, // 7: webitel.audit.v1.Evaluators.users:type_name -> general.Lookup
+	13, // 8: webitel.audit.v1.Evaluators.teams:type_name -> general.Lookup
+	0,  // 9: webitel.audit.v1.CreatePlanRequest.plan:type_name -> webitel.audit.v1.Plan
+	0,  // 10: webitel.audit.v1.UpdatePlanRequest.plan:type_name -> webitel.audit.v1.Plan
+	0,  // 11: webitel.audit.v1.CreatePlanResponse.plan:type_name -> webitel.audit.v1.Plan
+	0,  // 12: webitel.audit.v1.GetPlanResponse.plan:type_name -> webitel.audit.v1.Plan
+	0,  // 13: webitel.audit.v1.UpdatePlanResponse.plan:type_name -> webitel.audit.v1.Plan
+	14, // 14: webitel.audit.v1.ListPlansRequest.types:type_name -> webitel.audit.v1.InteractionType
+	0,  // 15: webitel.audit.v1.ListPlansResponse.items:type_name -> webitel.audit.v1.Plan
+	3,  // 16: webitel.audit.v1.PlanService.CreatePlan:input_type -> webitel.audit.v1.CreatePlanRequest
+	11, // 17: webitel.audit.v1.PlanService.ListPlans:input_type -> webitel.audit.v1.ListPlansRequest
+	4,  // 18: webitel.audit.v1.PlanService.GetPlan:input_type -> webitel.audit.v1.GetPlanRequest
+	5,  // 19: webitel.audit.v1.PlanService.UpdatePlan:input_type -> webitel.audit.v1.UpdatePlanRequest
+	6,  // 20: webitel.audit.v1.PlanService.DeletePlan:input_type -> webitel.audit.v1.DeletePlanRequest
+	7,  // 21: webitel.audit.v1.PlanService.CreatePlan:output_type -> webitel.audit.v1.CreatePlanResponse
+	12, // 22: webitel.audit.v1.PlanService.ListPlans:output_type -> webitel.audit.v1.ListPlansResponse
+	8,  // 23: webitel.audit.v1.PlanService.GetPlan:output_type -> webitel.audit.v1.GetPlanResponse
+	9,  // 24: webitel.audit.v1.PlanService.UpdatePlan:output_type -> webitel.audit.v1.UpdatePlanResponse
+	10, // 25: webitel.audit.v1.PlanService.DeletePlan:output_type -> webitel.audit.v1.DeletePlanResponse
+	21, // [21:26] is the sub-list for method output_type
+	16, // [16:21] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_webitel_audit_v1_plan_proto_init() }
@@ -1145,20 +1046,19 @@ func file_webitel_audit_v1_plan_proto_init() {
 	}
 	file_general_proto_init()
 	file_webitel_audit_v1_scorecard_proto_init()
-	file_webitel_audit_v1_plan_proto_msgTypes[12].OneofWrappers = []any{}
+	file_webitel_audit_v1_plan_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_webitel_audit_v1_plan_proto_rawDesc), len(file_webitel_audit_v1_plan_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   14,
+			NumEnums:      0,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_webitel_audit_v1_plan_proto_goTypes,
 		DependencyIndexes: file_webitel_audit_v1_plan_proto_depIdxs,
-		EnumInfos:         file_webitel_audit_v1_plan_proto_enumTypes,
 		MessageInfos:      file_webitel_audit_v1_plan_proto_msgTypes,
 	}.Build()
 	File_webitel_audit_v1_plan_proto = out.File

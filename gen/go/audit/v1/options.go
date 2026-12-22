@@ -108,10 +108,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"SearchPlans": WebitelMethod{
+			"ListPlans": WebitelMethod{
 				Access: 1,
-				Input:  "SearchPlansRequest",
-				Output: "SearchPlansResponse",
+				Input:  "ListPlansRequest",
+				Output: "ListPlansResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/plans",
@@ -119,10 +119,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"ReadPlan": WebitelMethod{
+			"GetPlan": WebitelMethod{
 				Access: 1,
-				Input:  "ReadPlanRequest",
-				Output: "ReadPlanResponse",
+				Input:  "GetPlanRequest",
+				Output: "GetPlanResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/plans/{id}",

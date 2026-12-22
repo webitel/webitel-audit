@@ -3,7 +3,6 @@ package model
 import (
 	"encoding/json"
 	"math"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ func validPlan() *Plan {
 		Name:             "Inbound calls",
 		Types:            []InteractionType{InteractionTypeCall},
 		Conditions:       []Condition{{Column: "queue", Value: json.RawMessage(`[1,2]`)}},
-		Volume:           MaxPlanVolume,
+		VolumePercent:    MaxPlanVolume,
 		DueIn:            ptr(48 * time.Hour),
 		ScorecardID:      1,
 		EvaluatorUserIDs: []int64{10},
@@ -63,51 +62,60 @@ func TestPlanValidate(t *testing.T) {
 		wantID string // empty: valid
 	}{
 		{"valid", func(*Plan) {}, ""},
-		{"name too short", func(p *Plan) { p.Name = "ab" }, "audit.plan.name"},
-		{"name only spaces", func(p *Plan) { p.Name = "     " }, "audit.plan.name"},
+		{"name too short", func(p *Plan) { p.Name = "ab" }, "audit.plan.name_length"},
+		{"name only spaces", func(p *Plan) { p.Name = "     " }, "audit.plan.name_required"},
 		{"name counted in characters", func(p *Plan) { p.Name = strings.Repeat("ї", 256) }, ""},
-		{"name too long", func(p *Plan) { p.Name = strings.Repeat("a", 257) }, "audit.plan.name"},
+		{"name too long", func(p *Plan) { p.Name = strings.Repeat("a", 257) }, "audit.plan.name_length"},
 		{"description at limit", func(p *Plan) { p.Description = strings.Repeat("ї", 516) }, ""},
-		{"description too long", func(p *Plan) { p.Description = strings.Repeat("a", 517) }, "audit.plan.description"},
-		{"no interaction type", func(p *Plan) { p.Types = nil }, "audit.plan.types"},
-		{"unknown interaction type", func(p *Plan) { p.Types = []InteractionType{4} }, "audit.plan.types"},
-		{"zero interaction type", func(p *Plan) { p.Types = []InteractionType{0} }, "audit.plan.types"},
+		{"description too long", func(p *Plan) { p.Description = strings.Repeat("a", 517) }, "audit.plan.description_length"},
+		{"no interaction type", func(p *Plan) { p.Types = nil }, "audit.plan.types_required"},
+		{"unknown interaction type", func(p *Plan) { p.Types = []InteractionType{4} }, "audit.plan.types_unknown"},
+		{"zero interaction type", func(p *Plan) { p.Types = []InteractionType{0} }, "audit.plan.types_unknown"},
 		{"duplicate interaction type", func(p *Plan) {
 			p.Types = []InteractionType{InteractionTypeChat, InteractionTypeCall, InteractionTypeChat}
-		}, "audit.plan.types"},
+		}, "audit.plan.types_duplicate"},
 		{"all interaction types", func(p *Plan) {
 			p.Types = []InteractionType{InteractionTypeEmail, InteractionTypeChat, InteractionTypeCall}
 		}, ""},
 		{"priority zero", func(p *Plan) { p.Priority = 0 }, ""},
 		{"priority positive", func(p *Plan) { p.Priority = math.MaxInt32 }, ""},
-		{"priority negative", func(p *Plan) { p.Priority = -1 }, "audit.plan.priority"},
-		{"no conditions", func(p *Plan) { p.Conditions = nil }, "audit.plan.conditions"},
-		{"condition without column", func(p *Plan) { p.Conditions[0].Column = "  " }, "audit.plan.condition.column"},
-		{"condition without value", func(p *Plan) { p.Conditions[0].Value = nil }, "audit.plan.condition.value"},
+		{"priority negative", func(p *Plan) { p.Priority = -1 }, "audit.plan.priority_negative"},
+		{"no conditions", func(p *Plan) { p.Conditions = nil }, "audit.plan.conditions_required"},
+		{"condition without column", func(p *Plan) { p.Conditions[0].Column = "  " }, "audit.plan.condition_column_required"},
+		{"condition without value", func(p *Plan) { p.Conditions[0].Value = nil }, "audit.plan.condition_value_invalid"},
 		{"condition value invalid JSON", func(p *Plan) {
 			p.Conditions[0].Value = json.RawMessage(`{"a":`)
-		}, "audit.plan.condition.value"},
+		}, "audit.plan.condition_value_invalid"},
 		{"condition value JSON null", func(p *Plan) { p.Conditions[0].Value = json.RawMessage(`null`) }, ""},
+		{"condition value at limit", func(p *Plan) {
+			p.Conditions[0].Value = json.RawMessage(`"` + strings.Repeat("a", MaxConditionValueSize-2) + `"`)
+		}, ""},
+		{"condition value too large", func(p *Plan) {
+			p.Conditions[0].Value = json.RawMessage(`"` + strings.Repeat("a", MaxConditionValueSize-1) + `"`)
+		}, "audit.plan.condition_value_too_large"},
+		{"condition value size without spaces", func(p *Plan) {
+			p.Conditions[0].Value = json.RawMessage(`[1,` + strings.Repeat(" ", MaxConditionValueSize) + `2]`)
+		}, ""},
 		{"second condition broken", func(p *Plan) {
 			p.Conditions = append(p.Conditions, Condition{Column: "", Value: json.RawMessage(`1`)})
-		}, "audit.plan.condition.column"},
-		{"no evaluators", func(p *Plan) { p.EvaluatorUserIDs, p.EvaluatorTeamIDs = nil, nil }, "audit.plan.evaluators"},
+		}, "audit.plan.condition_column_required"},
+		{"no evaluators", func(p *Plan) { p.EvaluatorUserIDs, p.EvaluatorTeamIDs = nil, nil }, "audit.plan.evaluators_required"},
 		{"only evaluator users", func(p *Plan) { p.EvaluatorTeamIDs = nil }, ""},
 		{"only evaluator teams", func(p *Plan) { p.EvaluatorUserIDs = nil }, ""},
-		{"evaluator user id zero", func(p *Plan) { p.EvaluatorUserIDs = []int64{0} }, "audit.plan.evaluators"},
-		{"evaluator team id negative", func(p *Plan) { p.EvaluatorTeamIDs = []int64{-1} }, "audit.plan.evaluators"},
-		{"volume zero", func(p *Plan) { p.Volume = 0 }, "audit.plan.volume"},
-		{"volume one", func(p *Plan) { p.Volume = 1 }, ""},
-		{"volume above all", func(p *Plan) { p.Volume = MaxPlanVolume + 1 }, "audit.plan.volume"},
-		{"volume negative", func(p *Plan) { p.Volume = -1 }, "audit.plan.volume"},
+		{"evaluator user id zero", func(p *Plan) { p.EvaluatorUserIDs = []int64{0} }, "audit.plan.evaluator_id_invalid"},
+		{"evaluator team id negative", func(p *Plan) { p.EvaluatorTeamIDs = []int64{-1} }, "audit.plan.evaluator_id_invalid"},
+		{"volume zero", func(p *Plan) { p.VolumePercent = 0 }, "audit.plan.volume_percent_required"},
+		{"volume one", func(p *Plan) { p.VolumePercent = 1 }, ""},
+		{"volume above all", func(p *Plan) { p.VolumePercent = MaxPlanVolume + 1 }, "audit.plan.volume_percent_range"},
+		{"volume negative", func(p *Plan) { p.VolumePercent = -1 }, "audit.plan.volume_percent_range"},
 		{"no due date", func(p *Plan) { p.DueIn = nil }, ""},
 		{"due in one hour", func(p *Plan) { p.DueIn = ptr(time.Hour) }, ""},
 		{"due in far future", func(p *Plan) { p.DueIn = ptr(time.Duration(math.MaxInt64 / int64(time.Hour) * int64(time.Hour))) }, ""},
-		{"due in zero", func(p *Plan) { p.DueIn = ptr(time.Duration(0)) }, "audit.plan.due_in"},
-		{"due in negative", func(p *Plan) { p.DueIn = ptr(-time.Hour) }, "audit.plan.due_in"},
-		{"due in not whole hours", func(p *Plan) { p.DueIn = ptr(90 * time.Minute) }, "audit.plan.due_in"},
-		{"no scorecard", func(p *Plan) { p.ScorecardID = 0 }, "audit.plan.scorecard"},
-		{"negative scorecard", func(p *Plan) { p.ScorecardID = -1 }, "audit.plan.scorecard"},
+		{"due in zero", func(p *Plan) { p.DueIn = ptr(time.Duration(0)) }, "audit.plan.due_in_whole_hours"},
+		{"due in negative", func(p *Plan) { p.DueIn = ptr(-time.Hour) }, "audit.plan.due_in_whole_hours"},
+		{"due in not whole hours", func(p *Plan) { p.DueIn = ptr(90 * time.Minute) }, "audit.plan.due_in_whole_hours"},
+		{"no scorecard", func(p *Plan) { p.ScorecardID = 0 }, "audit.plan.scorecard_required"},
+		{"negative scorecard", func(p *Plan) { p.ScorecardID = -1 }, "audit.plan.scorecard_required"},
 	}
 
 	for _, tt := range tests {
@@ -128,6 +136,15 @@ func TestPlanValidate(t *testing.T) {
 	}
 }
 
+func TestPlanValidateNamesTheCondition(t *testing.T) {
+	p := validPlan()
+	p.Conditions = append(p.Conditions, Condition{Value: json.RawMessage(`1`)})
+
+	err := p.Validate()
+	assertErrID(t, err, "audit.plan.condition_column_required")
+	assert.EqualError(t, err, "condition 2: column is required")
+}
+
 func TestPlanValidateDeduplicatedEvaluatorsPass(t *testing.T) {
 	p := validPlan()
 	p.EvaluatorUserIDs = []int64{10, 10}
@@ -137,102 +154,14 @@ func TestPlanValidateDeduplicatedEvaluatorsPass(t *testing.T) {
 	assert.Equal(t, []int64{10}, p.EvaluatorUserIDs)
 }
 
-func TestPlanSetDueIn(t *testing.T) {
-	tests := []struct {
-		name   string
-		n      int64
-		unit   DueUnit
-		want   time.Duration
-		wantID string
-	}{
-		{"hours", 5, DueUnitHour, 5 * time.Hour, ""},
-		{"days", 2, DueUnitDay, 48 * time.Hour, ""},
-		{"max hours", math.MaxInt64 / int64(time.Hour), DueUnitHour, time.Duration(math.MaxInt64 / int64(time.Hour) * int64(time.Hour)), ""},
-		{"zero", 0, DueUnitHour, 0, "audit.plan.due_in"},
-		{"negative", -1, DueUnitDay, 0, "audit.plan.due_in"},
-		{"hours overflow", math.MaxInt64/int64(time.Hour) + 1, DueUnitHour, 0, "audit.plan.due_in"},
-		{"days overflow", math.MaxInt64/int64(24*time.Hour) + 1, DueUnitDay, 0, "audit.plan.due_in"},
-		{"unit zero", 1, 0, 0, "audit.plan.due_in.unit"},
-		{"unit unknown", 1, 3, 0, "audit.plan.due_in.unit"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := validPlan()
-			before := *p.DueIn
-
-			err := p.SetDueIn(tt.n, tt.unit)
-			if tt.wantID != "" {
-				assertErrID(t, err, tt.wantID)
-				assert.Equal(t, before, *p.DueIn, "a failed set keeps the old value")
-
-				return
-			}
-
-			require.NoError(t, err)
-			require.NotNil(t, p.DueIn)
-			assert.Equal(t, tt.want, *p.DueIn)
-		})
-	}
-}
-
-func TestPlanGetDueIn(t *testing.T) {
-	tests := []struct {
-		name     string
-		dueIn    *time.Duration
-		wantN    int64
-		wantUnit DueUnit
-		wantOK   bool
-	}{
-		{"no due date", nil, 0, 0, false},
-		{"whole days", ptr(72 * time.Hour), 3, DueUnitDay, true},
-		{"one day", ptr(24 * time.Hour), 1, DueUnitDay, true},
-		{"hours", ptr(25 * time.Hour), 25, DueUnitHour, true},
-		{"under a day", ptr(time.Hour), 1, DueUnitHour, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := &Plan{DueIn: tt.dueIn}
-
-			n, unit, ok := p.GetDueIn()
-			assert.Equal(t, tt.wantN, n)
-			assert.Equal(t, tt.wantUnit, unit)
-			assert.Equal(t, tt.wantOK, ok)
-		})
-	}
-}
-
-func TestPlanDueInRoundTrip(t *testing.T) {
-	for _, in := range []struct {
-		n    int64
-		unit DueUnit
-	}{{1, DueUnitHour}, {23, DueUnitHour}, {25, DueUnitHour}, {1, DueUnitDay}, {30, DueUnitDay}} {
-		p := &Plan{}
-		require.NoError(t, p.SetDueIn(in.n, in.unit))
-
-		n, unit, ok := p.GetDueIn()
-		require.True(t, ok)
-		assert.Equal(t, in.n, n)
-		assert.Equal(t, in.unit, unit)
-	}
-
-	p := &Plan{}
-	require.NoError(t, p.SetDueIn(48, DueUnitHour))
-
-	n, unit, _ := p.GetDueIn()
-	assert.Equal(t, int64(2), n, "48 hours read back as 2 days")
-	assert.Equal(t, DueUnitDay, unit)
-}
-
 func TestPlanCheckScorecardTypes(t *testing.T) {
 	p := validPlan()
 	p.Types = []InteractionType{InteractionTypeCall, InteractionTypeChat}
 
 	require.NoError(t, p.CheckScorecardTypes([]InteractionType{InteractionTypeCall, InteractionTypeChat}))
 	require.NoError(t, p.CheckScorecardTypes([]InteractionType{InteractionTypeEmail, InteractionTypeChat, InteractionTypeCall}))
-	assertErrID(t, p.CheckScorecardTypes([]InteractionType{InteractionTypeCall}), "audit.plan.scorecard.types")
-	assertErrID(t, p.CheckScorecardTypes(nil), "audit.plan.scorecard.types")
+	assertErrID(t, p.CheckScorecardTypes([]InteractionType{InteractionTypeCall}), "audit.plan.scorecard_types_unsupported")
+	assertErrID(t, p.CheckScorecardTypes(nil), "audit.plan.scorecard_types_unsupported")
 }
 
 func TestPlanCloneIsDeep(t *testing.T) {
@@ -259,10 +188,10 @@ func TestPlanCloneIsDeep(t *testing.T) {
 
 func TestPlanCloneKeepsNil(t *testing.T) {
 	p := validPlan()
-	assert.True(t, reflect.DeepEqual(*p, p.Clone()))
+	assert.Equal(t, *p, p.Clone())
 
 	empty := &Plan{Name: "Empty"}
-	assert.True(t, reflect.DeepEqual(*empty, empty.Clone()))
+	assert.Equal(t, *empty, empty.Clone())
 }
 
 func TestPlanMerge(t *testing.T) {
@@ -273,7 +202,7 @@ func TestPlanMerge(t *testing.T) {
 		Types:               []InteractionType{InteractionTypeChat},
 		Priority:            7,
 		Conditions:          []Condition{{Column: "team", Value: json.RawMessage(`[3]`)}},
-		Volume:              25,
+		VolumePercent:       25,
 		DueIn:               ptr(time.Hour),
 		ScorecardID:         2,
 		AllowOtherScorecard: true,
@@ -315,7 +244,7 @@ func TestPlanMerge(t *testing.T) {
 	t.Run("due in cleared", func(t *testing.T) {
 		p := validPlan()
 
-		p.Merge(&Plan{}, []string{PlanMaskDueIn})
+		p.Merge(&Plan{}, []string{PlanMaskDueInSec})
 
 		assert.Nil(t, p.DueIn)
 	})

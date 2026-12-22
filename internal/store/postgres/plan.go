@@ -31,13 +31,13 @@ const (
 )
 
 var (
-	errPlanNotFound         = errors.NotFound("plan not found", errors.WithID("audit.plan.not_found"))
-	errPlanScorecardUnknown = errors.InvalidArgument("scorecard is unknown in this domain",
-		errors.WithID("audit.plan.scorecard_unknown"))
+	errPlanNotFound          = errors.NotFound("plan not found", errors.WithID("audit.plan.not_found"))
 	errPlanScorecardDisabled = errors.New("scorecard of an enabled plan must be enabled",
 		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.plan.scorecard_disabled"))
 	errPlanEvaluatorUnknown = errors.InvalidArgument("evaluator user or team is unknown in this domain",
 		errors.WithID("audit.plan.evaluator_unknown"))
+	errPlanNoActiveEvaluators = errors.New("an enabled plan needs a team or a user that is not deleted",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.plan.no_active_evaluators"))
 )
 
 var planSortable = map[string]string{
@@ -59,8 +59,8 @@ const (
 
 var (
 	planFields = []string{
-		"id", "name", "description", "enabled", "enabled_at", "types", "priority", "volume", "due_in", "scorecard",
-		"allow_other_scorecard", "transcribe", "created_at", "created_by", "updated_at", "updated_by",
+		"id", "name", "description", "enabled", "enabled_at", "types", "priority", "volume_percent", "due_in_sec",
+		"scorecard", "allow_other_scorecard", "transcribe", "created_at", "created_by", "updated_at", "updated_by",
 		fieldEvaluators, fieldConditions,
 	}
 	planDefaultFields = slices.DeleteFunc(slices.Clone(planFields),
@@ -100,7 +100,7 @@ func (s *PlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) 
 			Columns("domain_id", "name", "description", "types", "priority", "enabled", "enabled_at", "conditions",
 				"volume", "due_in", "scorecard_id", "allow_other_scorecard", "transcribe", "created_by", "updated_by").
 			Values(domainID, in.Name, nullIfZero(in.Description), in.Types, in.Priority, in.Enabled, enabledAt,
-				string(conditions), in.Volume, in.DueIn, in.ScorecardID, in.AllowOtherScorecard, in.Transcribe,
+				string(conditions), in.VolumePercent, in.DueIn, in.ScorecardID, in.AllowOtherScorecard, in.Transcribe,
 				nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
 			Suffix("RETURNING id").
 			ToSql()
@@ -108,7 +108,7 @@ func (s *PlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) 
 			return err
 		}
 
-		var id int32
+		var id int64
 		if err := tx.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
 			return parsePlanError(err)
 		}
@@ -117,7 +117,7 @@ func (s *PlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) 
 			return err
 		}
 
-		out, err = readPlan(ctx, tx, domainID, id)
+		out, err = readPlan(ctx, tx, domainID, id, planFields)
 
 		return err
 	})
@@ -128,18 +128,23 @@ func (s *PlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) 
 	return out, nil
 }
 
-func (s *PlanStore) Read(ctx context.Context, domainID int64, id int32) (*model.PlanView, error) {
+// Get returns the plan with every field when fields is empty.
+func (s *PlanStore) Get(ctx context.Context, domainID, id int64, fields []string) (*model.PlanView, error) {
 	db, err := s.pm.StandbyPreferred()
 	if err != nil {
 		return nil, ParseError(err)
 	}
 
+	if len(fields) == 0 {
+		fields = planFields
+	}
+
 	return snapshotRead(ctx, db, func(q querier) (*model.PlanView, error) {
-		return readPlan(ctx, q, domainID, id)
+		return readPlan(ctx, q, domainID, id, fields)
 	})
 }
 
-func (s *PlanStore) Search(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
+func (s *PlanStore) List(ctx context.Context, domainID int64, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
 	db, err := s.pm.StandbyPreferred()
 	if err != nil {
 		return nil, false, ParseError(err)
@@ -161,7 +166,7 @@ func (s *PlanStore) Search(ctx context.Context, domainID int64, params *model.Pl
 
 // Patch locks the plan, lets mutate change it and saves the result; mutate sees the plan as stored.
 func (s *PlanStore) Patch(
-	ctx context.Context, domainID int64, id int32, mutate func(p *model.Plan) error,
+	ctx context.Context, domainID, id int64, mutate func(p *model.Plan) error,
 ) (*model.PlanView, error) {
 	var out *model.PlanView
 
@@ -170,7 +175,7 @@ func (s *PlanStore) Patch(
 			return err
 		}
 
-		current, err := readPlan(ctx, tx, domainID, id)
+		current, err := readPlan(ctx, tx, domainID, id, planFields)
 		if err != nil {
 			return err
 		}
@@ -220,7 +225,7 @@ func savePlan(ctx context.Context, tx querier, domainID int64, before, in *model
 		Set("enabled_at", squirrel.Expr("CASE WHEN NOT enabled AND ?::boolean THEN now() ELSE enabled_at END", in.Enabled)).
 		Set("enabled", in.Enabled).
 		Set("conditions", string(conditions)).
-		Set("volume", in.Volume).
+		Set("volume", in.VolumePercent).
 		Set("due_in", in.DueIn).
 		Set("scorecard_id", in.ScorecardID).
 		Set("allow_other_scorecard", in.AllowOtherScorecard).
@@ -243,10 +248,16 @@ func savePlan(ctx context.Context, tx querier, domainID int64, before, in *model
 		}
 	}
 
-	return readPlan(ctx, tx, domainID, in.ID)
+	if in.Enabled && !before.Enabled {
+		if err := checkActiveEvaluators(ctx, tx, in.ID); err != nil {
+			return nil, err
+		}
+	}
+
+	return readPlan(ctx, tx, domainID, in.ID, planFields)
 }
 
-func (s *PlanStore) Delete(ctx context.Context, domainID int64, id int32) error {
+func (s *PlanStore) Delete(ctx context.Context, domainID, id int64) error {
 	db, err := s.pm.Primary()
 	if err != nil {
 		return ParseError(err)
@@ -264,7 +275,7 @@ func (s *PlanStore) Delete(ctx context.Context, domainID int64, id int32) error 
 	return nil
 }
 
-func lockPlan(ctx context.Context, tx querier, domainID int64, id int32) error {
+func lockPlan(ctx context.Context, tx querier, domainID, id int64) error {
 	var one int
 
 	err := tx.QueryRow(ctx, `SELECT 1 FROM audit.plan WHERE id = $1 AND domain_id = $2 FOR UPDATE`, id, domainID).Scan(&one)
@@ -286,7 +297,7 @@ func checkPlanScorecard(ctx context.Context, tx querier, domainID int64, p *mode
 	err := tx.QueryRow(ctx, `SELECT enabled, types FROM audit.scorecard WHERE id = $1 AND domain_id = $2 FOR SHARE`,
 		p.ScorecardID, domainID).Scan(&scEnabled, &scTypes)
 	if stderrors.Is(err, pgx.ErrNoRows) {
-		return errPlanScorecardUnknown
+		return model.ErrPlanScorecardUnknown
 	}
 
 	if err != nil {
@@ -307,7 +318,7 @@ func checkPlanScorecard(ctx context.Context, tx querier, domainID int64, p *mode
 }
 
 // replaceEvaluators binds the plan to exactly the users and teams given, each of the same domain; deleted users do not count.
-func replaceEvaluators(ctx context.Context, tx querier, domainID int64, id int32, userIDs, teamIDs []int64) error {
+func replaceEvaluators(ctx context.Context, tx querier, domainID, id int64, userIDs, teamIDs []int64) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM audit.plan_evaluator_user WHERE plan_id = $1`, id); err != nil {
 		return ParseError(err)
 	}
@@ -347,6 +358,24 @@ func replaceEvaluators(ctx context.Context, tx querier, domainID int64, id int32
 	return nil
 }
 
+// checkActiveEvaluators refuses to enable a plan whose evaluators are all deleted users.
+func checkActiveEvaluators(ctx context.Context, tx querier, id int64) error {
+	var active bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan_evaluator_team WHERE plan_id = $1)
+		OR EXISTS (SELECT 1 FROM audit.plan_evaluator_user e JOIN directory.wbt_user u ON u.id = e.user_id
+			WHERE e.plan_id = $1 AND u.deleted_at IS NULL)`, id).Scan(&active)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if !active {
+		return errPlanNoActiveEvaluators
+	}
+
+	return nil
+}
+
 func countDistinct[T cmp.Ordered](ids []T) int {
 	return len(slices.Compact(slices.Sorted(slices.Values(ids))))
 }
@@ -363,7 +392,7 @@ func parsePlanError(err error) error {
 		return errors.New("plan with this name already exists",
 			errors.WithCode(errors.Code(ParseError(err))), errors.WithID("audit.plan.name_exists"), errors.WithCause(err))
 	case planScorecardFKConstraint:
-		return errors.Wrap(errPlanScorecardUnknown, errors.WithCause(err))
+		return errors.Wrap(model.ErrPlanScorecardUnknown, errors.WithCause(err))
 	case planUserFKConstraint, planTeamFKConstraint:
 		return errors.Wrap(errPlanEvaluatorUnknown, errors.WithCause(err))
 	}
@@ -371,9 +400,8 @@ func parsePlanError(err error) error {
 	return ParseError(err)
 }
 
-func readPlan(ctx context.Context, db querier, domainID int64, id int32) (*model.PlanView, error) {
-	items, err := searchPlans(ctx, db, domainID,
-		&model.PlanSearch{IDs: []int64{int64(id)}, Fields: planFields}, util.NewPaging(1, 1))
+func readPlan(ctx context.Context, db querier, domainID, id int64, fields []string) (*model.PlanView, error) {
+	items, err := searchPlans(ctx, db, domainID, &model.PlanSearch{IDs: []int64{id}, Fields: fields}, util.NewPaging(1, 1))
 	if err != nil {
 		return nil, err
 	}
@@ -484,7 +512,7 @@ func scanPlan(row pgx.CollectableRow) (*model.PlanView, error) {
 	)
 
 	err := row.Scan(&out.ID, &out.DomainID, &out.Name, &out.Description, &out.Types, &out.Priority, &out.Enabled,
-		&out.EnabledAt, &out.Conditions, &out.Volume, &dueIn, &out.ScorecardID, &scorecardName,
+		&out.EnabledAt, &out.Conditions, &out.VolumePercent, &dueIn, &out.ScorecardID, &scorecardName,
 		&out.AllowOtherScorecard, &out.Transcribe, &out.CreatedAt, &out.CreatedBy, &creatorName,
 		&out.UpdatedAt, &out.UpdatedBy, &updaterName)
 	if err != nil {
@@ -513,8 +541,8 @@ func intervalDuration(v pgtype.Interval) *time.Duration {
 
 // loadEvaluators fills the evaluator users and teams of items, each list sorted by name.
 func loadEvaluators(ctx context.Context, db querier, items []*model.PlanView) error {
-	byID := make(map[int32]*model.PlanView, len(items))
-	ids := make([]int32, 0, len(items))
+	byID := make(map[int64]*model.PlanView, len(items))
+	ids := make([]int64, 0, len(items))
 
 	for _, it := range items {
 		byID[it.ID] = it
@@ -533,7 +561,7 @@ func loadEvaluators(ctx context.Context, db querier, items []*model.PlanView) er
 	}
 
 	var (
-		owner int32
+		owner int64
 		item  model.Lookup
 	)
 

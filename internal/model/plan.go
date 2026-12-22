@@ -1,9 +1,9 @@
 package model
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -12,14 +12,15 @@ import (
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 )
 
-type DueUnit int16
-
 const (
-	DueUnitHour DueUnit = 1
-	DueUnitDay  DueUnit = 2
+	MaxPlanVolume = 100
+	// MaxConditionValueSize limits the value of one condition, in bytes of compact JSON.
+	MaxConditionValueSize = 2 << 10
 )
 
-const MaxPlanVolume = 100
+// ErrPlanScorecardUnknown is returned for a scorecard id that names no scorecard of the domain.
+var ErrPlanScorecardUnknown = errors.InvalidArgument("scorecard is unknown in this domain",
+	errors.WithID("audit.plan.scorecard_unknown"))
 
 // Fields of a plan update mask.
 const (
@@ -29,8 +30,8 @@ const (
 	PlanMaskTypes               = "types"
 	PlanMaskPriority            = "priority"
 	PlanMaskConditions          = "conditions"
-	PlanMaskVolume              = "volume"
-	PlanMaskDueIn               = "due_in"
+	PlanMaskVolumePercent       = "volume_percent"
+	PlanMaskDueInSec            = "due_in_sec"
 	PlanMaskScorecard           = "scorecard"
 	PlanMaskAllowOtherScorecard = "allow_other_scorecard"
 	PlanMaskTranscribe          = "transcribe"
@@ -39,11 +40,11 @@ const (
 
 var PlanMaskAll = []string{
 	PlanMaskName, PlanMaskDescription, PlanMaskEnabled, PlanMaskTypes, PlanMaskPriority, PlanMaskConditions,
-	PlanMaskVolume, PlanMaskDueIn, PlanMaskScorecard, PlanMaskAllowOtherScorecard, PlanMaskTranscribe, PlanMaskEvaluators,
+	PlanMaskVolumePercent, PlanMaskDueInSec, PlanMaskScorecard, PlanMaskAllowOtherScorecard, PlanMaskTranscribe, PlanMaskEvaluators,
 }
 
 type Plan struct {
-	ID          int32
+	ID          int64
 	DomainID    int64
 	Name        string
 	Description string
@@ -53,8 +54,8 @@ type Plan struct {
 	// EnabledAt is the last switch to On; nil while the plan has never been On.
 	EnabledAt  *time.Time
 	Conditions []Condition
-	// Volume is the percent of matching interactions to assign; MaxPlanVolume means all.
-	Volume int16
+	// VolumePercent is the percent of matching interactions to assign; MaxPlanVolume means all.
+	VolumePercent int16
 	// DueIn is the time to evaluate an assigned interaction; nil means no due date.
 	DueIn               *time.Duration
 	ScorecardID         int32
@@ -69,7 +70,6 @@ type Plan struct {
 }
 
 // Condition is one interaction filter row of a plan.
-// WIP, not final shape: columns and value shapes will follow the Interactions filters (E3) and the plan engine.
 type Condition struct {
 	Column string          `json:"column"`
 	Value  json.RawMessage `json:"value"`
@@ -101,48 +101,6 @@ type PlanSearch struct {
 	Types        []InteractionType
 	ScorecardIDs []int64
 	Enabled      *bool
-}
-
-func (u DueUnit) duration() time.Duration {
-	switch u {
-	case DueUnitHour:
-		return time.Hour
-	case DueUnitDay:
-		return 24 * time.Hour
-	default:
-		return 0
-	}
-}
-
-// SetDueIn sets DueIn to n units.
-func (p *Plan) SetDueIn(n int64, unit DueUnit) error {
-	d := unit.duration()
-	if d == 0 {
-		return invalidPlan("due_in.unit", fmt.Sprintf("unknown due unit %d", unit))
-	}
-
-	if n <= 0 || n > math.MaxInt64/int64(d) {
-		return invalidPlan("due_in", "due in must be a positive number of units")
-	}
-
-	v := time.Duration(n) * d
-	p.DueIn = &v
-
-	return nil
-}
-
-// GetDueIn returns DueIn in days when it is a whole number of days, otherwise in hours; ok is false without a due date.
-func (p *Plan) GetDueIn() (n int64, unit DueUnit, ok bool) {
-	if p.DueIn == nil {
-		return 0, 0, false
-	}
-
-	unit = DueUnitHour
-	if *p.DueIn%DueUnitDay.duration() == 0 {
-		unit = DueUnitDay
-	}
-
-	return int64(*p.DueIn / unit.duration()), unit, true
 }
 
 func (p *Plan) Clone() Plan {
@@ -185,9 +143,9 @@ func (p *Plan) Merge(in *Plan, mask []string) {
 			p.Priority = in.Priority
 		case PlanMaskConditions:
 			p.Conditions = in.Conditions
-		case PlanMaskVolume:
-			p.Volume = in.Volume
-		case PlanMaskDueIn:
+		case PlanMaskVolumePercent:
+			p.VolumePercent = in.VolumePercent
+		case PlanMaskDueInSec:
 			p.DueIn = in.DueIn
 		case PlanMaskScorecard:
 			p.ScorecardID = in.ScorecardID
@@ -222,64 +180,87 @@ func (p *Plan) Normalize() {
 // Validate checks a normalized plan and returns an InvalidArgument error with id audit.plan.<reason> for the
 // first broken rule. Name uniqueness and the scorecard types (CheckScorecardTypes) need the database.
 func (p *Plan) Validate() error {
+	if p.Name == "" {
+		return invalidPlan("name_required", "name is required")
+	}
+
 	if n := utf8.RuneCountInString(p.Name); n < 3 || n > 256 {
-		return invalidPlan("name", "name must be 3 to 256 characters")
+		return invalidPlan("name_length", "name must be 3 to 256 characters")
 	}
 
 	if utf8.RuneCountInString(p.Description) > 516 {
-		return invalidPlan("description", "description must be at most 516 characters")
+		return invalidPlan("description_length", "description must be at most 516 characters")
 	}
 
 	if len(p.Types) == 0 {
-		return invalidPlan("types", "at least one interaction type is required")
+		return invalidPlan("types_required", "at least one interaction type is required")
 	}
 
 	for i, t := range p.Types {
 		if t < InteractionTypeCall || t > InteractionTypeEmail {
-			return invalidPlan("types", fmt.Sprintf("unknown interaction type %d", t))
+			return invalidPlan("types_unknown", fmt.Sprintf("unknown interaction type %d", t))
 		}
 
 		if i > 0 && p.Types[i-1] == t {
-			return invalidPlan("types", fmt.Sprintf("duplicate interaction type %d", t))
+			return invalidPlan("types_duplicate", fmt.Sprintf("duplicate interaction type %d", t))
 		}
 	}
 
 	if p.Priority < 0 {
-		return invalidPlan("priority", "priority must be 0 or more")
+		return invalidPlan("priority_negative", "priority must be 0 or more")
 	}
 
 	if len(p.Conditions) == 0 {
-		return invalidPlan("conditions", "at least one condition is required")
+		return invalidPlan("conditions_required", "at least one condition is required")
 	}
 
-	for i, c := range p.Conditions {
-		if c.Column == "" {
-			return invalidPlan("condition.column", fmt.Sprintf("condition %d: column is required", i+1))
-		}
-
-		if !json.Valid(c.Value) {
-			return invalidPlan("condition.value", fmt.Sprintf("condition %d: value must be valid JSON", i+1))
+	for i := range p.Conditions {
+		if err := p.Conditions[i].validate(); err != nil {
+			return errors.InvalidArgument(fmt.Sprintf("condition %d: %s", i+1, err), errors.WithID(errors.ID(err)))
 		}
 	}
 
 	if len(p.EvaluatorUserIDs) == 0 && len(p.EvaluatorTeamIDs) == 0 {
-		return invalidPlan("evaluators", "at least one evaluator user or team is required")
+		return invalidPlan("evaluators_required", "at least one evaluator user or team is required")
 	}
 
 	if slices.ContainsFunc(p.EvaluatorUserIDs, nonPositive) || slices.ContainsFunc(p.EvaluatorTeamIDs, nonPositive) {
-		return invalidPlan("evaluators", "evaluator ids must be positive")
+		return invalidPlan("evaluator_id_invalid", "evaluator ids must be positive")
 	}
 
-	if p.Volume < 1 || p.Volume > MaxPlanVolume {
-		return invalidPlan("volume", fmt.Sprintf("volume must be 1 to %d percent", MaxPlanVolume))
+	if p.VolumePercent == 0 {
+		return invalidPlan("volume_percent_required", "volume_percent is required")
+	}
+
+	if p.VolumePercent < 0 || p.VolumePercent > MaxPlanVolume {
+		return invalidPlan("volume_percent_range", fmt.Sprintf("volume_percent must be 1 to %d", MaxPlanVolume))
 	}
 
 	if p.DueIn != nil && (*p.DueIn <= 0 || *p.DueIn%time.Hour != 0) {
-		return invalidPlan("due_in", "due in must be a positive whole number of hours")
+		return invalidPlan("due_in_whole_hours", "due_in_sec must be a whole number of hours")
 	}
 
 	if p.ScorecardID <= 0 {
-		return invalidPlan("scorecard", "scorecard is required")
+		return invalidPlan("scorecard_required", "scorecard.id is required")
+	}
+
+	return nil
+}
+
+// validate returns the first broken rule; Plan.Validate adds the position of the condition.
+func (c *Condition) validate() error {
+	if c.Column == "" {
+		return invalidPlan("condition_column_required", "column is required")
+	}
+
+	// Postgres adds spaces to stored JSON, so the size is taken without them.
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, c.Value); err != nil {
+		return invalidPlan("condition_value_invalid", "value must be valid JSON")
+	}
+
+	if compact.Len() > MaxConditionValueSize {
+		return invalidPlan("condition_value_too_large", fmt.Sprintf("value must be at most %d bytes", MaxConditionValueSize))
 	}
 
 	return nil
@@ -289,7 +270,7 @@ func (p *Plan) Validate() error {
 func (p *Plan) CheckScorecardTypes(types []InteractionType) error {
 	for _, t := range p.Types {
 		if !slices.Contains(types, t) {
-			return invalidPlan("scorecard.types", fmt.Sprintf("scorecard does not support interaction type %d", t))
+			return invalidPlan("scorecard_types_unsupported", fmt.Sprintf("scorecard does not support interaction type %d", t))
 		}
 	}
 

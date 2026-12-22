@@ -33,22 +33,22 @@ func (s *PlanService) Create(ctx context.Context, in *model.Plan) (*model.PlanVi
 	return s.store.Create(ctx, sess.DomainID, in)
 }
 
-func (s *PlanService) Read(ctx context.Context, id int32) (*model.PlanView, error) {
+func (s *PlanService) Get(ctx context.Context, id int64, fields []string) (*model.PlanView, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return s.store.Read(ctx, sess.DomainID, id)
+	return s.store.Get(ctx, sess.DomainID, id, fields)
 }
 
-func (s *PlanService) Search(ctx context.Context, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
+func (s *PlanService) List(ctx context.Context, params *model.PlanSearch) ([]*model.PlanView, bool, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, false, err
 	}
 
-	return s.store.Search(ctx, sess.DomainID, params)
+	return s.store.List(ctx, sess.DomainID, params)
 }
 
 // Update applies the mask fields of in to the current plan in.ID under one row lock.
@@ -66,7 +66,7 @@ func (s *PlanService) Update(ctx context.Context, in *model.Plan, mask []string)
 	})
 }
 
-func (s *PlanService) Delete(ctx context.Context, id int32) error {
+func (s *PlanService) Delete(ctx context.Context, id int64) error {
 	sess, err := session(ctx)
 	if err != nil {
 		return err
