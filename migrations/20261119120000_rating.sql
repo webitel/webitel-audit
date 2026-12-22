@@ -29,6 +29,7 @@ CREATE INDEX rating_snapshot_idx ON audit.rating (snapshot_id);
 CREATE INDEX rating_created_by_idx ON audit.rating (created_by);
 CREATE INDEX rating_updated_by_idx ON audit.rating (updated_by);
 CREATE INDEX rating_rated_user_idx ON audit.rating (rated_user_id);
+CREATE INDEX rating_domain_created_idx ON audit.rating (domain_id, created_at DESC);
 
 -- No row means "not answered". criterion_id has no FK: it points into the rating snapshot.
 CREATE TABLE audit.rating_answer (
