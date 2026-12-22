@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"time"
 	"unicode"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -25,8 +26,8 @@ var planUpdateMask = map[protoreflect.Name]string{
 	"types":                 model.PlanMaskTypes,
 	"priority":              model.PlanMaskPriority,
 	"conditions":            model.PlanMaskConditions,
-	"volume":                model.PlanMaskVolume,
-	"due_in":                model.PlanMaskDueIn,
+	"volume_percent":        model.PlanMaskVolumePercent,
+	"due_in_sec":            model.PlanMaskDueInSec,
 	"scorecard":             model.PlanMaskScorecard,
 	"allow_other_scorecard": model.PlanMaskAllowOtherScorecard,
 	"transcribe":            model.PlanMaskTranscribe,
@@ -64,13 +65,13 @@ func (s *PlanServer) CreatePlan(ctx context.Context, req *auditv1.CreatePlanRequ
 	return &auditv1.CreatePlanResponse{Plan: pb}, nil
 }
 
-func (s *PlanServer) ReadPlan(ctx context.Context, req *auditv1.ReadPlanRequest) (*auditv1.ReadPlanResponse, error) {
-	id, err := planID(req.GetId())
+func (s *PlanServer) GetPlan(ctx context.Context, req *auditv1.GetPlanRequest) (*auditv1.GetPlanResponse, error) {
+	fields, err := planFieldsFromProto(req.GetFields())
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := s.service.Read(ctx, id)
+	out, err := s.service.Get(ctx, req.GetId(), fields)
 	if err != nil {
 		return nil, err
 	}
@@ -80,21 +81,21 @@ func (s *PlanServer) ReadPlan(ctx context.Context, req *auditv1.ReadPlanRequest)
 		return nil, err
 	}
 
-	return &auditv1.ReadPlanResponse{Plan: pb}, nil
+	return &auditv1.GetPlanResponse{Plan: pb}, nil
 }
 
-func (s *PlanServer) SearchPlans(ctx context.Context, req *auditv1.SearchPlansRequest) (*auditv1.SearchPlansResponse, error) {
+func (s *PlanServer) ListPlans(ctx context.Context, req *auditv1.ListPlansRequest) (*auditv1.ListPlansResponse, error) {
 	search, err := planSearchFromProto(req)
 	if err != nil {
 		return nil, err
 	}
 
-	items, next, err := s.service.Search(ctx, search)
+	items, next, err := s.service.List(ctx, search)
 	if err != nil {
 		return nil, err
 	}
 
-	out := &auditv1.SearchPlansResponse{Next: next, Items: make([]*auditv1.Plan, 0, len(items))}
+	out := &auditv1.ListPlansResponse{Next: next, Items: make([]*auditv1.Plan, 0, len(items))}
 
 	for _, it := range items {
 		pb, err := planToProto(it)
@@ -109,12 +110,7 @@ func (s *PlanServer) SearchPlans(ctx context.Context, req *auditv1.SearchPlansRe
 }
 
 func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequest) (*auditv1.UpdatePlanResponse, error) {
-	id, err := planID(req.GetId())
-	if err != nil {
-		return nil, err
-	}
-
-	mask, err := planUpdateMaskFromProto(req.GetUpdateMask().GetPaths())
+	mask, err := planUpdateMaskFromProto(req.GetXJsonMask())
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +120,7 @@ func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequ
 		return nil, err
 	}
 
-	in.ID = id
+	in.ID = req.GetId()
 
 	out, err := s.service.Update(ctx, in, mask)
 	if err != nil {
@@ -140,34 +136,19 @@ func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequ
 }
 
 func (s *PlanServer) DeletePlan(ctx context.Context, req *auditv1.DeletePlanRequest) (*auditv1.DeletePlanResponse, error) {
-	id, err := planID(req.GetId())
-	if err != nil {
-		return nil, err
-	}
-
-	if err := s.service.Delete(ctx, id); err != nil {
+	if err := s.service.Delete(ctx, req.GetId()); err != nil {
 		return nil, err
 	}
 
 	return &auditv1.DeletePlanResponse{}, nil
 }
 
-// planID narrows an API id to the int column: an id outside it names no plan.
-func planID(id int64) (int32, error) {
-	if id <= 0 || id > math.MaxInt32 {
-		return 0, errors.NotFound("plan not found", errors.WithID("audit.plan.not_found"))
-	}
-
-	return int32(id), nil
-}
-
-// planUpdateMaskFromProto resolves update_mask paths (Plan field names, proto or JSON spelling) to the service mask.
+// planUpdateMaskFromProto resolves x_json_mask paths (Plan field names, proto or JSON spelling) to the service mask.
 func planUpdateMaskFromProto(paths []string) ([]string, error) {
 	return maskFromProto(paths, (&auditv1.Plan{}).ProtoReflect().Descriptor().Fields(), planUpdateMask, model.PlanMaskAll, "plan")
 }
 
-// planSearchFromProto resolves fields, by JSON or proto name of Plan, to the store names.
-func planSearchFromProto(req *auditv1.SearchPlansRequest) (*model.PlanSearch, error) {
+func planSearchFromProto(req *auditv1.ListPlansRequest) (*model.PlanSearch, error) {
 	out := &model.PlanSearch{
 		Page:         int(req.GetPage()),
 		Size:         int(req.GetSize()),
@@ -182,9 +163,21 @@ func planSearchFromProto(req *auditv1.SearchPlansRequest) (*model.PlanSearch, er
 		out.Types = append(out.Types, model.InteractionType(toInt16(int32(t))))
 	}
 
+	var err error
+	if out.Fields, err = planFieldsFromProto(req.GetFields()); err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+// planFieldsFromProto resolves comma or space separated names, by JSON or proto name of Plan, to proto names.
+func planFieldsFromProto(in []string) ([]string, error) {
 	fields := (&auditv1.Plan{}).ProtoReflect().Descriptor().Fields()
 
-	for _, f := range req.GetFields() {
+	var out []string
+
+	for _, f := range in {
 		for _, name := range strings.FieldsFunc(f, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 			fd := fields.ByJSONName(name)
 			if fd == nil {
@@ -196,7 +189,7 @@ func planSearchFromProto(req *auditv1.SearchPlansRequest) (*model.PlanSearch, er
 					errors.WithID("audit.plan.field_unknown"), errors.WithValue("field", name))
 			}
 
-			out.Fields = append(out.Fields, string(fd.Name()))
+			out = append(out, string(fd.Name()))
 		}
 	}
 
@@ -209,7 +202,7 @@ func planFromProto(p *auditv1.Plan) (*model.Plan, error) {
 		Description:         p.GetDescription(),
 		Enabled:             p.GetEnabled(),
 		Priority:            p.GetPriority(),
-		Volume:              toInt16(p.GetVolume()),
+		VolumePercent:       toInt16(p.GetVolumePercent()),
 		AllowOtherScorecard: p.GetAllowOtherScorecard(),
 		Transcribe:          p.GetTranscribe(),
 	}
@@ -226,7 +219,7 @@ func planFromProto(p *auditv1.Plan) (*model.Plan, error) {
 			b, err := protojson.Marshal(c.GetValue())
 			if err != nil {
 				return nil, errors.InvalidArgument("condition value is not valid JSON",
-					errors.WithID("audit.plan.condition.value"), errors.WithValue("field", "conditions.value"))
+					errors.WithID("audit.plan.condition_value_invalid"), errors.WithValue("field", "conditions.value"))
 			}
 
 			cond.Value = b
@@ -243,17 +236,14 @@ func planFromProto(p *auditv1.Plan) (*model.Plan, error) {
 		out.EvaluatorTeamIDs = append(out.EvaluatorTeamIDs, t.GetId())
 	}
 
-	if d := p.GetDueIn(); d != nil {
-		if err := out.SetDueIn(d.GetValue(), model.DueUnit(toInt16(int32(d.GetUnit())))); err != nil {
-			return nil, err
-		}
+	if sec := p.GetDueInSec(); sec != 0 {
+		out.DueIn = new(time.Duration(sec) * time.Second)
 	}
 
 	// An id outside the int column names no scorecard; 0 and below are left to Validate (scorecard is required).
 	id := p.GetScorecard().GetId()
 	if id > math.MaxInt32 {
-		return nil, errors.InvalidArgument("scorecard not found",
-			errors.WithID("audit.plan.scorecard_unknown"), errors.WithValue("field", "scorecard"))
+		return nil, model.ErrPlanScorecardUnknown
 	}
 
 	if id > 0 {
@@ -275,7 +265,7 @@ func planToProto(v *model.PlanView) (*auditv1.Plan, error) {
 		Description:         v.Description,
 		Enabled:             v.Enabled,
 		Priority:            v.Priority,
-		Volume:              int32(v.Volume),
+		VolumePercent:       int32(v.VolumePercent),
 		Scorecard:           lookupToProto(v.Scorecard),
 		AllowOtherScorecard: v.AllowOtherScorecard,
 		Transcribe:          v.Transcribe,
@@ -289,8 +279,8 @@ func planToProto(v *model.PlanView) (*auditv1.Plan, error) {
 		out.Types = append(out.Types, auditv1.InteractionType(t))
 	}
 
-	if n, unit, ok := v.GetDueIn(); ok {
-		out.DueIn = &auditv1.DueIn{Value: n, Unit: auditv1.DueUnit(unit)}
+	if v.DueIn != nil {
+		out.DueInSec = int32(*v.DueIn / time.Second)
 	}
 
 	for _, c := range v.Conditions {

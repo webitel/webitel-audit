@@ -69,7 +69,7 @@ var (
 	errScorecardForeignID = errors.InvalidArgument("id belongs to another scorecard",
 		errors.WithID("audit.scorecard.foreign_id"))
 	errScorecardInEnabledPlan = errors.New("scorecard is used by an enabled plan",
-		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_plan"))
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_enabled_plan"))
 	errScorecardInPlan = errors.New("scorecard is used by a plan",
 		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_plan"))
 )

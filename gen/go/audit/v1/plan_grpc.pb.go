@@ -19,11 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PlanService_CreatePlan_FullMethodName  = "/webitel.audit.v1.PlanService/CreatePlan"
-	PlanService_SearchPlans_FullMethodName = "/webitel.audit.v1.PlanService/SearchPlans"
-	PlanService_ReadPlan_FullMethodName    = "/webitel.audit.v1.PlanService/ReadPlan"
-	PlanService_UpdatePlan_FullMethodName  = "/webitel.audit.v1.PlanService/UpdatePlan"
-	PlanService_DeletePlan_FullMethodName  = "/webitel.audit.v1.PlanService/DeletePlan"
+	PlanService_CreatePlan_FullMethodName = "/webitel.audit.v1.PlanService/CreatePlan"
+	PlanService_ListPlans_FullMethodName  = "/webitel.audit.v1.PlanService/ListPlans"
+	PlanService_GetPlan_FullMethodName    = "/webitel.audit.v1.PlanService/GetPlan"
+	PlanService_UpdatePlan_FullMethodName = "/webitel.audit.v1.PlanService/UpdatePlan"
+	PlanService_DeletePlan_FullMethodName = "/webitel.audit.v1.PlanService/DeletePlan"
 )
 
 // PlanServiceClient is the client API for PlanService service.
@@ -33,9 +33,9 @@ const (
 // PlanService manages audit plans: rules that pick finished interactions and assign their evaluation to evaluators.
 type PlanServiceClient interface {
 	CreatePlan(ctx context.Context, in *CreatePlanRequest, opts ...grpc.CallOption) (*CreatePlanResponse, error)
-	SearchPlans(ctx context.Context, in *SearchPlansRequest, opts ...grpc.CallOption) (*SearchPlansResponse, error)
-	ReadPlan(ctx context.Context, in *ReadPlanRequest, opts ...grpc.CallOption) (*ReadPlanResponse, error)
-	// UpdatePlan changes the fields listed in update_mask.
+	ListPlans(ctx context.Context, in *ListPlansRequest, opts ...grpc.CallOption) (*ListPlansResponse, error)
+	GetPlan(ctx context.Context, in *GetPlanRequest, opts ...grpc.CallOption) (*GetPlanResponse, error)
+	// UpdatePlan changes the fields listed in x_json_mask.
 	UpdatePlan(ctx context.Context, in *UpdatePlanRequest, opts ...grpc.CallOption) (*UpdatePlanResponse, error)
 	// DeletePlan deletes the plan permanently.
 	DeletePlan(ctx context.Context, in *DeletePlanRequest, opts ...grpc.CallOption) (*DeletePlanResponse, error)
@@ -59,20 +59,20 @@ func (c *planServiceClient) CreatePlan(ctx context.Context, in *CreatePlanReques
 	return out, nil
 }
 
-func (c *planServiceClient) SearchPlans(ctx context.Context, in *SearchPlansRequest, opts ...grpc.CallOption) (*SearchPlansResponse, error) {
+func (c *planServiceClient) ListPlans(ctx context.Context, in *ListPlansRequest, opts ...grpc.CallOption) (*ListPlansResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SearchPlansResponse)
-	err := c.cc.Invoke(ctx, PlanService_SearchPlans_FullMethodName, in, out, cOpts...)
+	out := new(ListPlansResponse)
+	err := c.cc.Invoke(ctx, PlanService_ListPlans_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *planServiceClient) ReadPlan(ctx context.Context, in *ReadPlanRequest, opts ...grpc.CallOption) (*ReadPlanResponse, error) {
+func (c *planServiceClient) GetPlan(ctx context.Context, in *GetPlanRequest, opts ...grpc.CallOption) (*GetPlanResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReadPlanResponse)
-	err := c.cc.Invoke(ctx, PlanService_ReadPlan_FullMethodName, in, out, cOpts...)
+	out := new(GetPlanResponse)
+	err := c.cc.Invoke(ctx, PlanService_GetPlan_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -106,9 +106,9 @@ func (c *planServiceClient) DeletePlan(ctx context.Context, in *DeletePlanReques
 // PlanService manages audit plans: rules that pick finished interactions and assign their evaluation to evaluators.
 type PlanServiceServer interface {
 	CreatePlan(context.Context, *CreatePlanRequest) (*CreatePlanResponse, error)
-	SearchPlans(context.Context, *SearchPlansRequest) (*SearchPlansResponse, error)
-	ReadPlan(context.Context, *ReadPlanRequest) (*ReadPlanResponse, error)
-	// UpdatePlan changes the fields listed in update_mask.
+	ListPlans(context.Context, *ListPlansRequest) (*ListPlansResponse, error)
+	GetPlan(context.Context, *GetPlanRequest) (*GetPlanResponse, error)
+	// UpdatePlan changes the fields listed in x_json_mask.
 	UpdatePlan(context.Context, *UpdatePlanRequest) (*UpdatePlanResponse, error)
 	// DeletePlan deletes the plan permanently.
 	DeletePlan(context.Context, *DeletePlanRequest) (*DeletePlanResponse, error)
@@ -125,11 +125,11 @@ type UnimplementedPlanServiceServer struct{}
 func (UnimplementedPlanServiceServer) CreatePlan(context.Context, *CreatePlanRequest) (*CreatePlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePlan not implemented")
 }
-func (UnimplementedPlanServiceServer) SearchPlans(context.Context, *SearchPlansRequest) (*SearchPlansResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SearchPlans not implemented")
+func (UnimplementedPlanServiceServer) ListPlans(context.Context, *ListPlansRequest) (*ListPlansResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPlans not implemented")
 }
-func (UnimplementedPlanServiceServer) ReadPlan(context.Context, *ReadPlanRequest) (*ReadPlanResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReadPlan not implemented")
+func (UnimplementedPlanServiceServer) GetPlan(context.Context, *GetPlanRequest) (*GetPlanResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPlan not implemented")
 }
 func (UnimplementedPlanServiceServer) UpdatePlan(context.Context, *UpdatePlanRequest) (*UpdatePlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdatePlan not implemented")
@@ -176,38 +176,38 @@ func _PlanService_CreatePlan_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PlanService_SearchPlans_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SearchPlansRequest)
+func _PlanService_ListPlans_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPlansRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PlanServiceServer).SearchPlans(ctx, in)
+		return srv.(PlanServiceServer).ListPlans(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PlanService_SearchPlans_FullMethodName,
+		FullMethod: PlanService_ListPlans_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PlanServiceServer).SearchPlans(ctx, req.(*SearchPlansRequest))
+		return srv.(PlanServiceServer).ListPlans(ctx, req.(*ListPlansRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PlanService_ReadPlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReadPlanRequest)
+func _PlanService_GetPlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPlanRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PlanServiceServer).ReadPlan(ctx, in)
+		return srv.(PlanServiceServer).GetPlan(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PlanService_ReadPlan_FullMethodName,
+		FullMethod: PlanService_GetPlan_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PlanServiceServer).ReadPlan(ctx, req.(*ReadPlanRequest))
+		return srv.(PlanServiceServer).GetPlan(ctx, req.(*GetPlanRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -260,12 +260,12 @@ var PlanService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _PlanService_CreatePlan_Handler,
 		},
 		{
-			MethodName: "SearchPlans",
-			Handler:    _PlanService_SearchPlans_Handler,
+			MethodName: "ListPlans",
+			Handler:    _PlanService_ListPlans_Handler,
 		},
 		{
-			MethodName: "ReadPlan",
-			Handler:    _PlanService_ReadPlan_Handler,
+			MethodName: "GetPlan",
+			Handler:    _PlanService_GetPlan_Handler,
 		},
 		{
 			MethodName: "UpdatePlan",
