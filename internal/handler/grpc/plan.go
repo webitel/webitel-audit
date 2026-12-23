@@ -253,7 +253,8 @@ func planFromProto(p *auditv1.Plan) (*model.Plan, error) {
 	return out, nil
 }
 
-// planToProto fills evaluators and conditions only when the store loaded them: a stored plan always has both.
+// planToProto fills evaluators and conditions only when the store loaded them. Evaluators also stay empty when all of
+// them were deleted.
 func planToProto(v *model.PlanView) (*auditv1.Plan, error) {
 	out := &auditv1.Plan{
 		Id:                  int64(v.ID),
