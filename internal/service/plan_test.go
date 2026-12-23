@@ -11,18 +11,22 @@ import (
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc/codes"
 
+	authpb "buf.build/gen/go/webitel/webitel-go/protocolbuffers/go"
+
 	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	auditv1 "github.com/webitel/webitel-audit/gen/go/audit/v1"
 	"github.com/webitel/webitel-audit/gen/mocks"
 	"github.com/webitel/webitel-audit/internal/model"
+	"github.com/webitel/webitel-audit/internal/store"
 )
 
 func planCtx(t *testing.T, method string) context.Context {
 	t.Helper()
 
-	return classCtx(t, "cc_audit_plan", method, true)
+	return scopesCtx(t, method, true,
+		&authpb.Objclass{Class: "cc_audit_plan", Rbac: true}, &authpb.Objclass{Class: "cc_audit_form", Rbac: true})
 }
 
 func newPlanService(t *testing.T) (*PlanService, *mocks.MockPlanStore) {
@@ -65,8 +69,8 @@ func storedPlan() *model.PlanView {
 
 // patchPlanOn makes the store mock run the service callback on was, as the store does under its row lock.
 func patchPlanOn(m *mocks.MockPlanStore, ctx context.Context, was *model.PlanView, check func(*model.Plan)) {
-	m.EXPECT().Patch(ctx, testDomain, was.ID, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _, _ int64, mutate func(*model.Plan) error) (*model.PlanView, error) {
+	m.EXPECT().Patch(ctx, testDomain, was.ID, gomock.Nil(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 			next := was.Clone()
 			if err := mutate(&next); err != nil {
 				return nil, err
@@ -86,16 +90,12 @@ func TestPlanCreate(t *testing.T) {
 	ctx := planCtx(t, auditv1.PlanService_CreatePlan_FullMethodName)
 
 	in := validPlan()
-	in.Name = "  Quality plan "
 	in.Enabled = true
-	in.EvaluatorUserIDs = []int64{8, 7, 8}
 
-	m.EXPECT().Create(ctx, testDomain, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ int64, in *model.Plan) (*model.PlanView, error) {
+	m.EXPECT().Create(ctx, testDomain, gomock.Any(), gomock.Nil()).DoAndReturn(
+		func(_ context.Context, _ int64, in *model.Plan, _ *store.RBAC) (*model.PlanView, error) {
 			assert.Equal(t, testUser, in.CreatedBy)
 			assert.Equal(t, testUser, in.UpdatedBy)
-			assert.Equal(t, "Quality plan", in.Name, "normalized before the store")
-			assert.Equal(t, []int64{7, 8}, in.EvaluatorUserIDs, "normalized before the store")
 			assert.True(t, in.Enabled, "enabled is taken as sent")
 
 			return &model.PlanView{Plan: *in}, nil
@@ -179,10 +179,10 @@ func TestPlanUpdateAppliesOnlyMaskedFields(t *testing.T) {
 	was := storedPlan()
 
 	// The request carries other values everywhere; only name and enabled are in the mask.
-	in := &model.Plan{ID: 4, Name: "  New name ", Description: "ignored", VolumePercent: 0, EvaluatorTeamIDs: []int64{1}}
+	in := &model.Plan{ID: 4, Name: "New name", Description: "ignored", VolumePercent: 0, EvaluatorTeamIDs: []int64{1}}
 
 	patchPlanOn(m, ctx, was, func(got *model.Plan) {
-		assert.Equal(t, "New name", got.Name, "masked and normalized")
+		assert.Equal(t, "New name", got.Name, "masked")
 		assert.False(t, got.Enabled, "masked")
 		assert.Equal(t, "old description", got.Description)
 		assert.Equal(t, int16(50), got.VolumePercent)
@@ -203,7 +203,7 @@ func TestPlanUpdateAllFields(t *testing.T) {
 	in := &model.Plan{
 		ID: 4, Name: "All", Description: "d", Priority: 7, VolumePercent: 100, ScorecardID: 6,
 		Types:               []model.InteractionType{model.InteractionTypeEmail, model.InteractionTypeChat},
-		Conditions:          []model.Condition{{Column: " agent ", Value: json.RawMessage(`"x"`)}},
+		Conditions:          []model.Condition{{Column: "agent", Value: json.RawMessage(`"x"`)}},
 		AllowOtherScorecard: true, Transcribe: true,
 		EvaluatorTeamIDs: []int64{3, 2},
 	}
@@ -216,12 +216,12 @@ func TestPlanUpdateAllFields(t *testing.T) {
 		assert.Equal(t, int16(100), got.VolumePercent)
 		assert.Nil(t, got.DueIn, "an omitted value in the mask clears the field")
 		assert.Equal(t, int32(6), got.ScorecardID)
-		assert.Equal(t, []model.InteractionType{model.InteractionTypeChat, model.InteractionTypeEmail}, got.Types)
+		assert.Equal(t, []model.InteractionType{model.InteractionTypeEmail, model.InteractionTypeChat}, got.Types)
 		assert.Equal(t, "agent", got.Conditions[0].Column)
 		assert.True(t, got.AllowOtherScorecard)
 		assert.True(t, got.Transcribe)
 		assert.Nil(t, got.EvaluatorUserIDs, "evaluators are replaced as a whole")
-		assert.Equal(t, []int64{2, 3}, got.EvaluatorTeamIDs)
+		assert.Equal(t, []int64{3, 2}, got.EvaluatorTeamIDs)
 	})
 
 	_, err := svc.Update(ctx, in, model.PlanMaskAll)
@@ -244,6 +244,105 @@ func TestPlanUpdateInvalidAfterMerge(t *testing.T) {
 
 			_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{mask})
 			assert.Equal(t, codes.InvalidArgument, errors.Code(err))
+		})
+	}
+}
+
+func TestPlanUpdateRefusesToClearEvaluators(t *testing.T) {
+	svc, m := newPlanService(t)
+	ctx := planCtx(t, auditv1.PlanService_UpdatePlan_FullMethodName)
+
+	patchPlanOn(m, ctx, storedPlan(), nil)
+
+	_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{model.PlanMaskEvaluators, model.PlanMaskEnabled})
+	assert.Equal(t, "audit.plan.evaluators_required", errors.ID(err))
+}
+
+func TestPlanUpdateWithoutStoredEvaluators(t *testing.T) {
+	for name, tt := range map[string]struct {
+		in   *model.Plan
+		mask []string
+	}{
+		"disable":                       {&model.Plan{ID: 4}, []string{model.PlanMaskEnabled}},
+		"disable with empty evaluators": {&model.Plan{ID: 4}, []string{model.PlanMaskEnabled, model.PlanMaskEvaluators}},
+		"edit":                          {&model.Plan{ID: 4, Name: "Renamed"}, []string{model.PlanMaskName}},
+		"assign evaluators":             {&model.Plan{ID: 4, EvaluatorUserIDs: []int64{7}}, []string{model.PlanMaskEvaluators}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, m := newPlanService(t)
+			ctx := planCtx(t, auditv1.PlanService_UpdatePlan_FullMethodName)
+
+			was := storedPlan()
+			was.EvaluatorUserIDs, was.EvaluatorTeamIDs = nil, nil
+
+			patchPlanOn(m, ctx, was, nil)
+
+			_, err := svc.Update(ctx, tt.in, tt.mask)
+			require.NoError(t, err)
+		})
+	}
+}
+
+// Create and a change of the scorecard need the class right on scorecards and pass its record filter to the store.
+func TestPlanScorecardAccess(t *testing.T) {
+	tests := []struct {
+		name      string
+		super     bool
+		scorecard *authpb.Objclass
+		wantRBAC  *store.RBAC
+		denied    bool
+	}{
+		{
+			name: "scorecard acl", scorecard: &authpb.Objclass{Class: "cc_audit_form", Rbac: true},
+			wantRBAC: &store.RBAC{Roles: []int64{testUser, testRole}},
+		},
+		{name: "class wide", super: true, scorecard: &authpb.Objclass{Class: "cc_audit_form", Rbac: true}},
+		{name: "no acl on scorecards", scorecard: &authpb.Objclass{Class: "cc_audit_form"}},
+		{name: "no scorecard class", denied: true},
+		{name: "no read right", scorecard: &authpb.Objclass{Class: "cc_audit_form", Obac: true, Access: "w"}, denied: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, m := newPlanService(t)
+
+			scopes := []*authpb.Objclass{{Class: "cc_audit_plan"}}
+			if tt.scorecard != nil {
+				scopes = append(scopes, tt.scorecard)
+			}
+
+			check := func(err error) {
+				t.Helper()
+
+				if tt.denied {
+					assert.Equal(t, codes.PermissionDenied, errors.Code(err))
+				} else {
+					require.NoError(t, err)
+				}
+			}
+
+			if !tt.denied {
+				m.EXPECT().Create(gomock.Any(), testDomain, gomock.Any(), tt.wantRBAC).Return(&model.PlanView{}, nil)
+			}
+
+			_, err := svc.Create(scopesCtx(t, auditv1.PlanService_CreatePlan_FullMethodName, tt.super, scopes...), validPlan())
+			check(err)
+
+			m.EXPECT().Patch(gomock.Any(), testDomain, int64(4), tt.wantRBAC, gomock.Any()).DoAndReturn(
+				func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
+					next := storedPlan().Clone()
+
+					return &model.PlanView{Plan: next}, mutate(&next)
+				},
+			).Times(2)
+
+			ctx := scopesCtx(t, auditv1.PlanService_UpdatePlan_FullMethodName, tt.super, scopes...)
+
+			_, err = svc.Update(ctx, &model.Plan{ID: 4, ScorecardID: 6}, []string{model.PlanMaskScorecard})
+			check(err)
+
+			_, err = svc.Update(ctx, &model.Plan{ID: 4, ScorecardID: storedPlan().ScorecardID, Name: "Renamed"},
+				[]string{model.PlanMaskScorecard, model.PlanMaskName})
+			require.NoError(t, err, "the same scorecard needs no access")
 		})
 	}
 }

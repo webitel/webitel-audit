@@ -14,6 +14,7 @@ import (
 	reflect "reflect"
 
 	model "github.com/webitel/webitel-audit/internal/model"
+	store "github.com/webitel/webitel-audit/internal/store"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -42,18 +43,18 @@ func (m *MockPlanStore) EXPECT() *MockPlanStoreMockRecorder {
 }
 
 // Create mocks base method.
-func (m *MockPlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) (*model.PlanView, error) {
+func (m *MockPlanStore) Create(ctx context.Context, domainID int64, in *model.Plan, rbac *store.RBAC) (*model.PlanView, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Create", ctx, domainID, in)
+	ret := m.ctrl.Call(m, "Create", ctx, domainID, in, rbac)
 	ret0, _ := ret[0].(*model.PlanView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Create indicates an expected call of Create.
-func (mr *MockPlanStoreMockRecorder) Create(ctx, domainID, in any) *gomock.Call {
+func (mr *MockPlanStoreMockRecorder) Create(ctx, domainID, in, rbac any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockPlanStore)(nil).Create), ctx, domainID, in)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockPlanStore)(nil).Create), ctx, domainID, in, rbac)
 }
 
 // Delete mocks base method.
@@ -102,16 +103,16 @@ func (mr *MockPlanStoreMockRecorder) List(ctx, domainID, params any) *gomock.Cal
 }
 
 // Patch mocks base method.
-func (m *MockPlanStore) Patch(ctx context.Context, domainID, id int64, mutate func(*model.Plan) error) (*model.PlanView, error) {
+func (m *MockPlanStore) Patch(ctx context.Context, domainID, id int64, rbac *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, mutate)
+	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, rbac, mutate)
 	ret0, _ := ret[0].(*model.PlanView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Patch indicates an expected call of Patch.
-func (mr *MockPlanStoreMockRecorder) Patch(ctx, domainID, id, mutate any) *gomock.Call {
+func (mr *MockPlanStoreMockRecorder) Patch(ctx, domainID, id, rbac, mutate any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Patch", reflect.TypeOf((*MockPlanStore)(nil).Patch), ctx, domainID, id, mutate)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Patch", reflect.TypeOf((*MockPlanStore)(nil).Patch), ctx, domainID, id, rbac, mutate)
 }

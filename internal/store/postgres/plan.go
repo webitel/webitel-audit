@@ -78,11 +78,13 @@ func NewPlanStore(pm *pgw.PoolManager) *PlanStore {
 	return &PlanStore{pm: pm}
 }
 
-func (s *PlanStore) Create(ctx context.Context, domainID int64, in *model.Plan) (*model.PlanView, error) {
+func (s *PlanStore) Create(
+	ctx context.Context, domainID int64, in *model.Plan, rbac *store.RBAC,
+) (*model.PlanView, error) {
 	var out *model.PlanView
 
 	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
-		if err := checkPlanScorecard(ctx, tx, domainID, in, true, in.Enabled); err != nil {
+		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, in.Enabled, in.Enabled); err != nil {
 			return err
 		}
 
@@ -166,7 +168,7 @@ func (s *PlanStore) List(ctx context.Context, domainID int64, params *model.Plan
 
 // Patch locks the plan, lets mutate change it and saves the result; mutate sees the plan as stored.
 func (s *PlanStore) Patch(
-	ctx context.Context, domainID, id int64, mutate func(p *model.Plan) error,
+	ctx context.Context, domainID, id int64, rbac *store.RBAC, mutate func(p *model.Plan) error,
 ) (*model.PlanView, error) {
 	var out *model.PlanView
 
@@ -188,7 +190,7 @@ func (s *PlanStore) Patch(
 		}
 
 		next.ID = id
-		out, err = savePlan(ctx, tx, domainID, &before, next)
+		out, err = savePlan(ctx, tx, domainID, &before, next, rbac)
 
 		return err
 	})
@@ -199,15 +201,23 @@ func (s *PlanStore) Patch(
 	return out, nil
 }
 
-// savePlan writes in over the locked plan in.ID and reads it back. The scorecard is checked only for what changed,
-// so a plan can always be disabled; evaluators are written only when they differ from before.
-func savePlan(ctx context.Context, tx querier, domainID int64, before, in *model.Plan) (*model.PlanView, error) {
+// savePlan writes in over the locked plan in.ID and reads it back. The scorecard must support the types and be enabled
+// only for an enabled plan and only for what changed, so a plan can always be disabled; it is read under rbac only when
+// it is another one. Evaluators are written only when they differ from before.
+func savePlan(
+	ctx context.Context, tx querier, domainID int64, before, in *model.Plan, rbac *store.RBAC,
+) (*model.PlanView, error) {
 	scorecardChanged := before.ScorecardID != in.ScorecardID
-	checkTypes := scorecardChanged || !slices.Equal(before.Types, in.Types)
-	checkEnabled := in.Enabled && (scorecardChanged || !before.Enabled)
+	if !scorecardChanged {
+		rbac = nil
+	}
 
-	if checkTypes || checkEnabled {
-		if err := checkPlanScorecard(ctx, tx, domainID, in, checkTypes, checkEnabled); err != nil {
+	typesChanged := !slices.Equal(before.Types, in.Types)
+	checkEnabled := in.Enabled && (scorecardChanged || !before.Enabled)
+	checkTypes := checkEnabled || in.Enabled && typesChanged
+
+	if scorecardChanged || checkTypes {
+		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, checkTypes, checkEnabled); err != nil {
 			return nil, err
 		}
 	}
@@ -278,7 +288,7 @@ func (s *PlanStore) Delete(ctx context.Context, domainID, id int64) error {
 func lockPlan(ctx context.Context, tx querier, domainID, id int64) error {
 	var one int
 
-	err := tx.QueryRow(ctx, `SELECT 1 FROM audit.plan WHERE id = $1 AND domain_id = $2 FOR UPDATE`, id, domainID).Scan(&one)
+	err := tx.QueryRow(ctx, `SELECT 1 FROM audit.plan WHERE id = $1 AND domain_id = $2 FOR NO KEY UPDATE`, id, domainID).Scan(&one)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return errPlanNotFound
 	}
@@ -287,15 +297,30 @@ func lockPlan(ctx context.Context, tx querier, domainID, id int64) error {
 }
 
 // checkPlanScorecard holds a share lock on the plan's scorecard until the commit, so the scorecard cannot change its
-// types or be disabled in between, and checks that it supports the plan types and, with enabled, that it is enabled.
-func checkPlanScorecard(ctx context.Context, tx querier, domainID int64, p *model.Plan, types, enabled bool) error {
+// types or be disabled in between. It checks that the scorecard exists and, when asked, that it supports the plan types
+// and that it is enabled.
+// A scorecard that rbac hides is reported as unknown.
+func checkPlanScorecard(
+	ctx context.Context, tx querier, domainID int64, p *model.Plan, rbac *store.RBAC, types, enabled bool,
+) error {
+	q := psql.Select("s.enabled", "s.types").From("audit.scorecard s").
+		Where("s.id = ? AND s.domain_id = ?", p.ScorecardID, domainID).
+		Suffix("FOR SHARE OF s")
+	if rbac != nil {
+		q = q.Where(rbacFilter(rbac, store.AccessRead))
+	}
+
+	sql, args, err := q.ToSql()
+	if err != nil {
+		return err
+	}
+
 	var (
 		scEnabled bool
 		scTypes   []model.InteractionType
 	)
 
-	err := tx.QueryRow(ctx, `SELECT enabled, types FROM audit.scorecard WHERE id = $1 AND domain_id = $2 FOR SHARE`,
-		p.ScorecardID, domainID).Scan(&scEnabled, &scTypes)
+	err = tx.QueryRow(ctx, sql, args...).Scan(&scEnabled, &scTypes)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.ErrPlanScorecardUnknown
 	}
@@ -539,7 +564,7 @@ func intervalDuration(v pgtype.Interval) *time.Duration {
 	return &d
 }
 
-// loadEvaluators fills the evaluator users and teams of items, each list sorted by name.
+// loadEvaluators fills the evaluator users and teams of items, each list sorted by name; deleted users are left out.
 func loadEvaluators(ctx context.Context, db querier, items []*model.PlanView) error {
 	byID := make(map[int64]*model.PlanView, len(items))
 	ids := make([]int64, 0, len(items))
@@ -554,7 +579,7 @@ func loadEvaluators(ctx context.Context, db querier, items []*model.PlanView) er
 	rows, err := db.Query(ctx, `SELECT e.plan_id, e.user_id, coalesce(u.name, u.username, '')
 		FROM audit.plan_evaluator_user e
 		JOIN directory.wbt_user u ON u.id = e.user_id
-		WHERE e.plan_id = ANY(@ids)
+		WHERE e.plan_id = ANY(@ids) AND u.deleted_at IS NULL
 		ORDER BY 3, e.user_id`, args)
 	if err != nil {
 		return err

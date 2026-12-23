@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -160,25 +159,9 @@ func (p *Plan) Merge(in *Plan, mask []string) {
 	}
 }
 
-// Normalize trims texts, sorts the types and sorts and deduplicates the evaluators.
-func (p *Plan) Normalize() {
-	p.Name = strings.TrimSpace(p.Name)
-
-	slices.Sort(p.Types)
-
-	slices.Sort(p.EvaluatorUserIDs)
-	p.EvaluatorUserIDs = slices.Compact(p.EvaluatorUserIDs)
-
-	slices.Sort(p.EvaluatorTeamIDs)
-	p.EvaluatorTeamIDs = slices.Compact(p.EvaluatorTeamIDs)
-
-	for i := range p.Conditions {
-		p.Conditions[i].Column = strings.TrimSpace(p.Conditions[i].Column)
-	}
-}
-
-// Validate checks a normalized plan and returns an InvalidArgument error with id audit.plan.<reason> for the
-// first broken rule. Name uniqueness and the scorecard types (CheckScorecardTypes) need the database.
+// Validate checks a plan and returns an InvalidArgument error with id audit.plan.<reason> for the
+// first broken rule. Name uniqueness and the scorecard types (CheckScorecardTypes) need the database; a stored plan
+// may lose its evaluators, so CheckEvaluators is separate.
 func (p *Plan) Validate() error {
 	if p.Name == "" {
 		return invalidPlan("name_required", "name is required")
@@ -196,13 +179,9 @@ func (p *Plan) Validate() error {
 		return invalidPlan("types_required", "at least one interaction type is required")
 	}
 
-	for i, t := range p.Types {
+	for _, t := range p.Types {
 		if t < InteractionTypeCall || t > InteractionTypeEmail {
 			return invalidPlan("types_unknown", fmt.Sprintf("unknown interaction type %d", t))
-		}
-
-		if i > 0 && p.Types[i-1] == t {
-			return invalidPlan("types_duplicate", fmt.Sprintf("duplicate interaction type %d", t))
 		}
 	}
 
@@ -218,10 +197,6 @@ func (p *Plan) Validate() error {
 		if err := p.Conditions[i].validate(); err != nil {
 			return errors.InvalidArgument(fmt.Sprintf("condition %d: %s", i+1, err), errors.WithID(errors.ID(err)))
 		}
-	}
-
-	if len(p.EvaluatorUserIDs) == 0 && len(p.EvaluatorTeamIDs) == 0 {
-		return invalidPlan("evaluators_required", "at least one evaluator user or team is required")
 	}
 
 	if slices.ContainsFunc(p.EvaluatorUserIDs, nonPositive) || slices.ContainsFunc(p.EvaluatorTeamIDs, nonPositive) {
@@ -242,6 +217,15 @@ func (p *Plan) Validate() error {
 
 	if p.ScorecardID <= 0 {
 		return invalidPlan("scorecard_required", "scorecard.id is required")
+	}
+
+	return nil
+}
+
+// CheckEvaluators returns an InvalidArgument error when the plan has no evaluator user and no team.
+func (p *Plan) CheckEvaluators() error {
+	if len(p.EvaluatorUserIDs) == 0 && len(p.EvaluatorTeamIDs) == 0 {
+		return invalidPlan("evaluators_required", "at least one evaluator user or team is required")
 	}
 
 	return nil

@@ -70,6 +70,8 @@ var (
 		errors.WithID("audit.scorecard.foreign_id"))
 	errScorecardInEnabledPlan = errors.New("scorecard is used by an enabled plan",
 		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_enabled_plan"))
+	errScorecardTypesInEnabledPlan = errors.New("scorecard types must cover the types of its enabled plans",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.types_used_by_enabled_plan"))
 	errScorecardInPlan = errors.New("scorecard is used by a plan",
 		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_plan"))
 )
@@ -235,6 +237,12 @@ func save(ctx context.Context, tx querier, domainID int64, before, in *model.Sco
 		}
 	}
 
+	if !slices.Equal(before.Types, in.Types) {
+		if err := checkEnabledPlanTypes(ctx, tx, domainID, in.ID, in.Types); err != nil {
+			return nil, err
+		}
+	}
+
 	sql, args, err := psql.Update("audit.scorecard").
 		Set("name", in.Name).
 		Set("description", nullIfZero(in.Description)).
@@ -297,6 +305,26 @@ func checkNoEnabledPlan(ctx context.Context, tx querier, domainID int64, id int3
 
 	if used {
 		return errScorecardInEnabledPlan
+	}
+
+	return nil
+}
+
+// checkEnabledPlanTypes refuses types that leave out a type of an enabled plan, under the same locks as checkNoEnabledPlan.
+func checkEnabledPlanTypes(
+	ctx context.Context, tx querier, domainID int64, id int32, types []model.InteractionType,
+) error {
+	var conflict bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan
+		WHERE scorecard_id = $1 AND domain_id = $2 AND enabled AND NOT types <@ $3::smallint[])`,
+		id, domainID, types).Scan(&conflict)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if conflict {
+		return errScorecardTypesInEnabledPlan
 	}
 
 	return nil

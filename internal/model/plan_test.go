@@ -39,22 +39,6 @@ func assertErrID(t *testing.T, err error, wantID string) {
 	assert.Equal(t, codes.InvalidArgument, code)
 }
 
-func TestPlanNormalize(t *testing.T) {
-	p := validPlan()
-	p.Name = "  Inbound calls  "
-	p.Types = []InteractionType{InteractionTypeEmail, InteractionTypeCall}
-	p.EvaluatorUserIDs = []int64{3, 1, 3, 2, 1}
-	p.EvaluatorTeamIDs = []int64{5, 5}
-	p.Conditions[0].Column = " queue "
-	p.Normalize()
-
-	assert.Equal(t, "Inbound calls", p.Name)
-	assert.Equal(t, []InteractionType{InteractionTypeCall, InteractionTypeEmail}, p.Types)
-	assert.Equal(t, []int64{1, 2, 3}, p.EvaluatorUserIDs)
-	assert.Equal(t, []int64{5}, p.EvaluatorTeamIDs)
-	assert.Equal(t, "queue", p.Conditions[0].Column)
-}
-
 func TestPlanValidate(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -63,7 +47,7 @@ func TestPlanValidate(t *testing.T) {
 	}{
 		{"valid", func(*Plan) {}, ""},
 		{"name too short", func(p *Plan) { p.Name = "ab" }, "audit.plan.name_length"},
-		{"name only spaces", func(p *Plan) { p.Name = "     " }, "audit.plan.name_required"},
+		{"no name", func(p *Plan) { p.Name = "" }, "audit.plan.name_required"},
 		{"name counted in characters", func(p *Plan) { p.Name = strings.Repeat("ї", 256) }, ""},
 		{"name too long", func(p *Plan) { p.Name = strings.Repeat("a", 257) }, "audit.plan.name_length"},
 		{"description at limit", func(p *Plan) { p.Description = strings.Repeat("ї", 516) }, ""},
@@ -71,9 +55,6 @@ func TestPlanValidate(t *testing.T) {
 		{"no interaction type", func(p *Plan) { p.Types = nil }, "audit.plan.types_required"},
 		{"unknown interaction type", func(p *Plan) { p.Types = []InteractionType{4} }, "audit.plan.types_unknown"},
 		{"zero interaction type", func(p *Plan) { p.Types = []InteractionType{0} }, "audit.plan.types_unknown"},
-		{"duplicate interaction type", func(p *Plan) {
-			p.Types = []InteractionType{InteractionTypeChat, InteractionTypeCall, InteractionTypeChat}
-		}, "audit.plan.types_duplicate"},
 		{"all interaction types", func(p *Plan) {
 			p.Types = []InteractionType{InteractionTypeEmail, InteractionTypeChat, InteractionTypeCall}
 		}, ""},
@@ -81,7 +62,7 @@ func TestPlanValidate(t *testing.T) {
 		{"priority positive", func(p *Plan) { p.Priority = math.MaxInt32 }, ""},
 		{"priority negative", func(p *Plan) { p.Priority = -1 }, "audit.plan.priority_negative"},
 		{"no conditions", func(p *Plan) { p.Conditions = nil }, "audit.plan.conditions_required"},
-		{"condition without column", func(p *Plan) { p.Conditions[0].Column = "  " }, "audit.plan.condition_column_required"},
+		{"condition without column", func(p *Plan) { p.Conditions[0].Column = "" }, "audit.plan.condition_column_required"},
 		{"condition without value", func(p *Plan) { p.Conditions[0].Value = nil }, "audit.plan.condition_value_invalid"},
 		{"condition value invalid JSON", func(p *Plan) {
 			p.Conditions[0].Value = json.RawMessage(`{"a":`)
@@ -99,9 +80,7 @@ func TestPlanValidate(t *testing.T) {
 		{"second condition broken", func(p *Plan) {
 			p.Conditions = append(p.Conditions, Condition{Column: "", Value: json.RawMessage(`1`)})
 		}, "audit.plan.condition_column_required"},
-		{"no evaluators", func(p *Plan) { p.EvaluatorUserIDs, p.EvaluatorTeamIDs = nil, nil }, "audit.plan.evaluators_required"},
-		{"only evaluator users", func(p *Plan) { p.EvaluatorTeamIDs = nil }, ""},
-		{"only evaluator teams", func(p *Plan) { p.EvaluatorUserIDs = nil }, ""},
+		{"no evaluators", func(p *Plan) { p.EvaluatorUserIDs, p.EvaluatorTeamIDs = nil, nil }, ""},
 		{"evaluator user id zero", func(p *Plan) { p.EvaluatorUserIDs = []int64{0} }, "audit.plan.evaluator_id_invalid"},
 		{"evaluator team id negative", func(p *Plan) { p.EvaluatorTeamIDs = []int64{-1} }, "audit.plan.evaluator_id_invalid"},
 		{"volume zero", func(p *Plan) { p.VolumePercent = 0 }, "audit.plan.volume_percent_required"},
@@ -122,7 +101,6 @@ func TestPlanValidate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := validPlan()
 			tt.modify(p)
-			p.Normalize()
 
 			err := p.Validate()
 			if tt.wantID == "" {
@@ -145,13 +123,10 @@ func TestPlanValidateNamesTheCondition(t *testing.T) {
 	assert.EqualError(t, err, "condition 2: column is required")
 }
 
-func TestPlanValidateDeduplicatedEvaluatorsPass(t *testing.T) {
-	p := validPlan()
-	p.EvaluatorUserIDs = []int64{10, 10}
-	p.Normalize()
-
-	require.NoError(t, p.Validate())
-	assert.Equal(t, []int64{10}, p.EvaluatorUserIDs)
+func TestPlanCheckEvaluators(t *testing.T) {
+	require.NoError(t, (&Plan{EvaluatorUserIDs: []int64{10}}).CheckEvaluators())
+	require.NoError(t, (&Plan{EvaluatorTeamIDs: []int64{20}}).CheckEvaluators())
+	assertErrID(t, (&Plan{}).CheckEvaluators(), "audit.plan.evaluators_required")
 }
 
 func TestPlanCheckScorecardTypes(t *testing.T) {

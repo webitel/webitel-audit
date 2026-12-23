@@ -24,6 +24,7 @@ import (
 	"github.com/webitel/webitel-audit/gen/mocks"
 	"github.com/webitel/webitel-audit/internal/model"
 	"github.com/webitel/webitel-audit/internal/service"
+	"github.com/webitel/webitel-audit/internal/store"
 )
 
 func TestPlanRoundTrip(t *testing.T) {
@@ -56,7 +57,6 @@ func TestPlanRoundTrip(t *testing.T) {
 	want := view.Clone()
 	want.ID, want.EnabledAt, want.CreatedAt, want.UpdatedAt = 0, nil, time.Time{}, time.Time{}
 
-	back.Normalize()
 	require.Len(t, back.Conditions, 2)
 
 	for i := range want.Conditions {
@@ -208,8 +208,8 @@ func TestUpdatePlanPassesIDAndMask(t *testing.T) {
 	ctx := planSessionCtx()
 	was := fullPlanView()
 
-	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _, _ int64, mutate func(*model.Plan) error) (*model.PlanView, error) {
+	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Nil(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 			next := was.Clone()
 			if err := mutate(&next); err != nil {
 				return nil, err
@@ -234,8 +234,8 @@ func TestCreatePlanMapsRequest(t *testing.T) {
 	srv, m := newPlanServer(t)
 	ctx := planSessionCtx()
 
-	m.EXPECT().Create(ctx, int64(1), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _ int64, in *model.Plan) (*model.PlanView, error) {
+	m.EXPECT().Create(ctx, int64(1), gomock.Any(), gomock.Nil()).DoAndReturn(
+		func(_ context.Context, _ int64, in *model.Plan, _ *store.RBAC) (*model.PlanView, error) {
 			assert.Equal(t, int32(6), in.ScorecardID)
 			assert.Equal(t, []int64{7}, in.EvaluatorUserIDs)
 			assert.Equal(t, 2*time.Hour, *in.DueIn)
@@ -401,7 +401,9 @@ func newPlanServer(t *testing.T) (*PlanServer, *mocks.MockPlanStore) {
 }
 
 func planSessionCtx() context.Context {
-	return auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	return auth.ContextWithSession(context.Background(), &auth.Session{
+		DomainID: 1, UserID: 2, Scopes: map[string]auth.Scope{"cc_audit_form": {}},
+	})
 }
 
 func validPlanCreate() *auditv1.CreatePlanRequest {
