@@ -54,6 +54,8 @@ jobs:
       binary-name: webitel-audit
       ldflags: >
         -s -w
+        -X github.com/webitel/webitel-audit/internal/model.Version=${{ needs.prepare.outputs.full-version }}
+        -X github.com/webitel/webitel-audit/internal/model.Commit=${{ needs.prepare.outputs.commit }}
         
 
       version: ${{ needs.prepare.outputs.version }}
@@ -62,6 +64,8 @@ jobs:
       package-name: webitel-audit
       package-description: ${{ github.event.repository.description }}
       package-contents: |
+        src=deploy/systemd/webitel-audit.service dst=/etc/systemd/system/webitel-audit.service type=config
+        src=.env.example dst=/etc/default/webitel-audit type=config mode=0640
         
 
       scripts: |
