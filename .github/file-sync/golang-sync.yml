@@ -4,7 +4,7 @@ version: 1
 source:
   repository: webitel/reusable-configs
   config: golang/sync.yml
-  sha: dfbdf1fa6ebaa294eb5501ec8fa7de630ce029eb
+  sha: bf62881dc0d8a788245b910054ff0dcf8e1a1fe4
 files:
   .editorconfig:
     source: golang/configs/.editorconfig
@@ -32,7 +32,7 @@ files:
     sha256: 3f9a2526900d4505d509e45ee406c6cccfaaca7e1661f7919863019e74fdcdc2
   .github/workflows/pull-request.yml:
     source: golang/workflows/pull-request.yml.njk
-    sha256: 9fe70ae2a986844cddbefdcd4feb6d3171bc043699218bf4a57e2842670227a1
+    sha256: b1ed78dcc130d7fc6e8172d0b209dc6df203d4f4330c4b92a00b9684c7394486
   .github/workflows/release-branch.yml:
     source: common/workflows/release-branch.yml
     sha256: 72dcf66a77e60068d4b98441f1ed44fbb2b9e03879c856544345e14a7ad495d2
@@ -41,7 +41,7 @@ files:
     sha256: 64081c279d210d3901039784068057c46a7b90e4f33e7fcffff941bfaa284ef2
   .github/workflows/workflow.yml:
     source: golang/workflows/workflow.yml.njk
-    sha256: e32d4142ffc23759309deac9f7799ca15e47928706b2849945b14ae3801d2d34
+    sha256: 2a37d66de799d53d0f120099061902e085a6afb6493a9c72c407ed00bcb125a1
   .gitignore:
     source: golang/configs/.gitignore
     sha256: db559b5c84e2e1f216a6b21743be1c1033fb40f7254becc0e1b313189ca0b55c
@@ -65,7 +65,7 @@ files:
     sha256: fe63dddaaa6ab1654f3f9212050e5777483051123cd60caae0765cbefd40c1f4
   .vscode/launch.json:
     source: golang/.vscode/launch.json.njk
-    sha256: 7db1ee8db039a9442459cdbbcaef60003ea712a95cc01c20029fb96cd47193d4
+    sha256: 450fecdd1f82e72c57d8f30f70eed12baf79669e843e27417b22e2b9c88504f2
   .vscode/settings.json:
     source: golang/.vscode/settings.json
     sha256: 35c323eede9889ebf4edcc9dac3af8649f818f376128258c0a88b9b2c90f5c39
