@@ -45,10 +45,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"SearchScorecards": WebitelMethod{
+			"ListScorecards": WebitelMethod{
 				Access: 1,
-				Input:  "SearchScorecardsRequest",
-				Output: "SearchScorecardsResponse",
+				Input:  "ListScorecardsRequest",
+				Output: "ListScorecardsResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards",
@@ -56,10 +56,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"ReadScorecard": WebitelMethod{
+			"GetScorecard": WebitelMethod{
 				Access: 1,
-				Input:  "ReadScorecardRequest",
-				Output: "ReadScorecardResponse",
+				Input:  "GetScorecardRequest",
+				Output: "GetScorecardResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards/{id}",
@@ -85,6 +85,69 @@ var WebitelAPI = WebitelServicesInfo{
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards/{id}",
+						Method: "DELETE",
+					},
+				},
+			},
+		},
+	},
+	"RatingService": WebitelServices{
+		ObjClass: "rating",
+		AdditionalLicenses: []string{
+			"QUALITY_AUDITOR",
+		},
+		WebitelMethods: map[string]WebitelMethod{
+			"CreateRating": WebitelMethod{
+				Access: 0,
+				Input:  "CreateRatingRequest",
+				Output: "CreateRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings",
+						Method: "POST",
+					},
+				},
+			},
+			"ListRatings": WebitelMethod{
+				Access: 1,
+				Input:  "ListRatingsRequest",
+				Output: "ListRatingsResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings",
+						Method: "GET",
+					},
+				},
+			},
+			"GetRating": WebitelMethod{
+				Access: 1,
+				Input:  "GetRatingRequest",
+				Output: "GetRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
+						Method: "GET",
+					},
+				},
+			},
+			"UpdateRating": WebitelMethod{
+				Access: 2,
+				Input:  "UpdateRatingRequest",
+				Output: "UpdateRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
+						Method: "PATCH",
+					},
+				},
+			},
+			"DeleteRating": WebitelMethod{
+				Access: 3,
+				Input:  "DeleteRatingRequest",
+				Output: "DeleteRatingResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/ratings/{id}",
 						Method: "DELETE",
 					},
 				},

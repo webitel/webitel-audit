@@ -49,14 +49,26 @@ func (fakeMethodStream) SetTrailer(metadata.MD) error { return nil }
 func callCtx(t *testing.T, method string, super bool) context.Context {
 	t.Helper()
 
+	return classCtx(t, "cc_audit_form", method, super)
+}
+
+func classCtx(t *testing.T, class, method string, super bool) context.Context {
+	t.Helper()
+
+	return scopesCtx(t, method, super, &authpb.Objclass{Class: class, Rbac: true})
+}
+
+func scopesCtx(t *testing.T, method string, super bool, scopes ...*authpb.Objclass) context.Context {
+	t.Helper()
+
 	info := &authpb.Userinfo{
 		Dc: testDomain, UserId: testUser,
 		Roles:   []*authpb.ObjectId{{Id: testRole}},
 		License: []*authpb.LicenseUser{{Prod: "QUALITY_AUDITOR"}},
-		Scope:   []*authpb.Objclass{{Class: "cc_audit_form", Rbac: true}},
+		Scope:   scopes,
 	}
 	if super {
-		info.Permissions = []*authpb.Permission{{Id: "read"}, {Id: "write"}, {Id: "delete"}}
+		info.Permissions = []*authpb.Permission{{Id: "add"}, {Id: "read"}, {Id: "write"}, {Id: "delete"}}
 	}
 
 	client := auth.New(fakeUserInfo{info}, auth.WithCacheTTL(0))
@@ -66,7 +78,7 @@ func callCtx(t *testing.T, method string, super bool) context.Context {
 	authorizer, err := auth.NewAuthorizer(client, auditv1.WebitelAPI)
 	require.NoError(t, err)
 
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(auth.TokenHeader, "token"))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(auth.TokenHeader, "token"))
 	ctx, err = authorizer.Authorize(grpc.NewContextWithServerTransportStream(ctx, fakeMethodStream{method}))
 	require.NoError(t, err)
 
@@ -124,9 +136,9 @@ func TestInvalidScorecardNeverReachesStore(t *testing.T) {
 
 func TestNoSessionNeverReachesStore(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
-		"no session": context.Background(),
+		"no session": t.Context(),
 		// A session without a user cannot fill created_by/updated_by (NOT NULL).
-		"session without user": auth.ContextWithSession(context.Background(), &auth.Session{DomainID: testDomain}),
+		"session without user": auth.ContextWithSession(t.Context(), &auth.Session{DomainID: testDomain}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			// The mock has no expectations: any store call fails the test.
@@ -135,11 +147,11 @@ func TestNoSessionNeverReachesStore(t *testing.T) {
 			_, err := svc.Create(ctx, validScorecard())
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "create")
 
-			_, err = svc.Read(ctx, 1)
-			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "read")
+			_, err = svc.Get(ctx, 1)
+			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "get")
 
-			_, _, err = svc.Search(ctx, &model.ScorecardSearch{})
-			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "search")
+			_, _, err = svc.List(ctx, &model.ScorecardSearch{})
+			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "list")
 
 			_, err = svc.Update(ctx, &model.Scorecard{ID: 1, Name: "Renamed"}, []string{model.MaskName})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "update")
@@ -170,10 +182,10 @@ func TestRBACOnlyWhenRequired(t *testing.T) {
 			m.EXPECT().Delete(gomock.Any(), testDomain, int32(3), tt.want).Return(nil)
 			m.EXPECT().Patch(gomock.Any(), testDomain, int32(3), tt.want, gomock.Any()).Return(&model.ScorecardView{}, nil)
 
-			_, err := svc.Read(callCtx(t, auditv1.ScorecardService_ReadScorecard_FullMethodName, tt.super), 3)
+			_, err := svc.Get(callCtx(t, auditv1.ScorecardService_GetScorecard_FullMethodName, tt.super), 3)
 			require.NoError(t, err)
 
-			_, _, err = svc.Search(callCtx(t, auditv1.ScorecardService_SearchScorecards_FullMethodName, tt.super), params)
+			_, _, err = svc.List(callCtx(t, auditv1.ScorecardService_ListScorecards_FullMethodName, tt.super), params)
 			require.NoError(t, err)
 
 			err = svc.Delete(callCtx(t, auditv1.ScorecardService_DeleteScorecard_FullMethodName, tt.super), 3)
@@ -389,10 +401,10 @@ func TestUpdateFrozenStructure(t *testing.T) {
 // The agent comes from the request (the agent being rated), not from the session.
 func TestSearchAgentFromRequest(t *testing.T) {
 	svc, m := newService(t)
-	ctx := callCtx(t, auditv1.ScorecardService_SearchScorecards_FullMethodName, true)
+	ctx := callCtx(t, auditv1.ScorecardService_ListScorecards_FullMethodName, true)
 
 	m.EXPECT().Search(ctx, testDomain, &model.ScorecardSearch{UserID: 999}, nil).Return(nil, false, nil)
 
-	_, _, err := svc.Search(ctx, &model.ScorecardSearch{UserID: 999})
+	_, _, err := svc.List(ctx, &model.ScorecardSearch{UserID: 999})
 	require.NoError(t, err)
 }

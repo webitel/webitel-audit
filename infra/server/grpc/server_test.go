@@ -107,7 +107,7 @@ func startServer(t *testing.T, authorize authmw.AuthFunc) (*Server, *fxtest.Life
 func TestHealthAndReflection(t *testing.T) {
 	_, _, conn := startServer(t, allowAll)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	for _, svc := range []string{"", model.ServiceName} {
@@ -168,7 +168,7 @@ func gatewayError(t *testing.T, err error) (id string, code int, detail string) 
 func TestPanicIsRecovered(t *testing.T) {
 	_, _, conn := startServer(t, allowAll)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	err := conn.Invoke(ctx, "/test.Svc/Panic", &emptypb.Empty{}, &emptypb.Empty{})
@@ -186,7 +186,7 @@ func TestPanicIsRecovered(t *testing.T) {
 func TestHandlerErrorIsGatewayJSON(t *testing.T) {
 	_, _, conn := startServer(t, allowAll)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	err := conn.Invoke(ctx, "/test.Svc/NotFound", &emptypb.Empty{}, &emptypb.Empty{})
@@ -202,7 +202,7 @@ func TestStopMarksNotServingAndForcesStuckWatch(t *testing.T) {
 	s, lc, conn := startServer(t, allowAll)
 	s.stopTimeout = 200 * time.Millisecond
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	watch, err := healthpb.NewHealthClient(conn).Watch(ctx, &healthpb.HealthCheckRequest{})
@@ -223,10 +223,10 @@ func TestStopMarksNotServingAndForcesStuckWatch(t *testing.T) {
 func TestScorecardServiceNeedsAuth(t *testing.T) {
 	_, _, conn := startServer(t, realAuth(t))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	_, err := auditv1.NewScorecardServiceClient(conn).ReadScorecard(ctx, &auditv1.ReadScorecardRequest{Id: 1})
+	_, err := auditv1.NewScorecardServiceClient(conn).GetScorecard(ctx, &auditv1.GetScorecardRequest{Id: 1})
 	assert.Equal(t, codes.Unauthenticated, status.Code(err), "no token")
 
 	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
@@ -239,7 +239,7 @@ func TestScorecardServiceNeedsAuth(t *testing.T) {
 func TestStreamNeedsAuth(t *testing.T) {
 	_, _, conn := startServer(t, realAuth(t))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true}, "/test.Svc/Stream")

@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"context"
 	"math"
 	"strings"
 	"testing"
@@ -15,7 +14,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
@@ -238,14 +236,14 @@ func TestScorecardID(t *testing.T) {
 func TestIDOutOfInt32RangeNeverReachesStore(t *testing.T) {
 	// The mock has no expectations: any store call fails the test.
 	srv := NewScorecardServer(service.NewScorecardService(mocks.NewMockScorecardStore(gomock.NewController(t))))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 	id := int64(1)<<32 + 4 // int32(id) would be 4
 
-	_, err := srv.ReadScorecard(ctx, &auditv1.ReadScorecardRequest{Id: id})
+	_, err := srv.GetScorecard(ctx, &auditv1.GetScorecardRequest{Id: id})
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
 	_, err = srv.UpdateScorecard(ctx, &auditv1.UpdateScorecardRequest{
-		Id: id, Scorecard: &auditv1.Scorecard{}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+		Id: id, Scorecard: &auditv1.Scorecard{}, XJsonMask: []string{"name"},
 	})
 	assert.Equal(t, codes.NotFound, errors.Code(err))
 
@@ -256,7 +254,7 @@ func TestIDOutOfInt32RangeNeverReachesStore(t *testing.T) {
 func TestDeleteScorecardReturnsEmptyResponse(t *testing.T) {
 	m := mocks.NewMockScorecardStore(gomock.NewController(t))
 	srv := NewScorecardServer(service.NewScorecardService(m))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
 	m.EXPECT().Delete(ctx, int64(1), int32(4), gomock.Any()).Return(nil)
 
@@ -267,7 +265,7 @@ func TestDeleteScorecardReturnsEmptyResponse(t *testing.T) {
 
 func TestSearchFromProto(t *testing.T) {
 	no := false
-	got, err := searchFromProto(&auditv1.SearchScorecardsRequest{
+	got, err := searchFromProto(&auditv1.ListScorecardsRequest{
 		Page: 2, Size: 30, Q: "q", Sort: "-name", Fields: []string{"id", "items"}, Ids: []int64{1, 1 << 40},
 		TeamIds: []int64{5}, Enabled: &no, Editable: &no, UserId: 9,
 		Types: []auditv1.InteractionType{auditv1.InteractionType_INTERACTION_TYPE_CHAT},
@@ -282,7 +280,7 @@ func TestSearchFromProto(t *testing.T) {
 	}, got, "an explicit false filters")
 
 	// No fields: the store default, the light list without items.
-	empty, err := searchFromProto(&auditv1.SearchScorecardsRequest{})
+	empty, err := searchFromProto(&auditv1.ListScorecardsRequest{})
 	require.NoError(t, err)
 	assert.Nil(t, empty.Fields)
 	assert.Nil(t, empty.Enabled, "unset does not filter")
@@ -306,7 +304,7 @@ func TestSearchItemsPageSize(t *testing.T) {
 		{"empty fields leave items out", nil, 1000, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := searchFromProto(&auditv1.SearchScorecardsRequest{Fields: tt.fields, Size: tt.size})
+			_, err := searchFromProto(&auditv1.ListScorecardsRequest{Fields: tt.fields, Size: tt.size})
 			if tt.ok {
 				assert.NoError(t, err)
 
@@ -320,7 +318,7 @@ func TestSearchItemsPageSize(t *testing.T) {
 }
 
 func TestSearchFieldsTakeProtoAndJSONNames(t *testing.T) {
-	got, err := searchFromProto(&auditv1.SearchScorecardsRequest{Fields: []string{
+	got, err := searchFromProto(&auditv1.ListScorecardsRequest{Fields: []string{
 		"id,name,items", "createdAt,created_by", "updatedBy,updated_at", "types",
 	}})
 	require.NoError(t, err)
@@ -330,41 +328,46 @@ func TestSearchFieldsTakeProtoAndJSONNames(t *testing.T) {
 
 	// Old names and other cases are not Scorecard fields.
 	for _, name := range []string{"groups", "criteria", "archive", "archived", "interaction_type", "CreatedAt", "nope"} {
-		_, err := searchFromProto(&auditv1.SearchScorecardsRequest{Fields: []string{"id," + name}})
+		_, err := searchFromProto(&auditv1.ListScorecardsRequest{Fields: []string{"id," + name}})
 		require.Error(t, err, name)
 		assert.Equal(t, codes.InvalidArgument, errors.Code(err), name)
 	}
 }
 
 func TestUpdateMask(t *testing.T) {
-	got, err := updateMaskFromProto([]string{
-		"name", "description", "enabled", "types", "teams", "items", "name",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, []string{
-		model.MaskName, model.MaskDescription, model.MaskEnabled, model.MaskTypes,
-		model.MaskTeams, model.MaskItems,
-	}, got)
+	tests := []struct {
+		name    string
+		paths   []string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name:  "every_field_once",
+			paths: []string{"name", "description", "enabled", "types", "teams", "items", "name"},
+			want: []string{
+				model.MaskName, model.MaskDescription, model.MaskEnabled, model.MaskTypes, model.MaskTeams, model.MaskItems,
+			},
+		},
+		{name: "all", paths: []string{"*"}, want: model.MaskAll},
+		{name: "root_of_path", paths: []string{"items.[0].criterion.text", "name"}, want: []string{model.MaskItems, model.MaskName}},
+		{name: "output_only_ignored", paths: []string{"id", "editable", "createdAt", "name", "updated_by"}, want: []string{model.MaskName}},
+		{name: "nil", wantErr: true},
+		{name: "blank", paths: []string{""}, wantErr: true},
+		{name: "unknown", paths: []string{"secret"}, wantErr: true},
+		{name: "old_names", paths: []string{"archive", "archived", "criteria"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := updateMaskFromProto(tt.paths)
+			if tt.wantErr {
+				assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 
-	all, err := updateMaskFromProto([]string{"*"})
-	require.NoError(t, err)
-	assert.ElementsMatch(t, model.MaskAll, all)
+				return
+			}
 
-	for _, bad := range [][]string{
-		nil,
-		{""},
-		{"secret"},
-		{"id"},
-		{"editable"},
-		{"created_at"},
-		{"name", "updated_by"},
-		{"items.0.criterion"},
-		{"archive"},
-		{"archived"},
-		{"criteria"},
-	} {
-		_, err := updateMaskFromProto(bad)
-		assert.Equal(t, codes.InvalidArgument, errors.Code(err), bad)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, tt.want, got)
+		})
 	}
 }
 
@@ -372,20 +375,22 @@ func TestUpdateMask(t *testing.T) {
 func TestUpdateScorecardBadMaskNeverReachesStore(t *testing.T) {
 	// The mock has no expectations: any store call fails the test.
 	srv := NewScorecardServer(service.NewScorecardService(mocks.NewMockScorecardStore(gomock.NewController(t))))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
-	for _, mask := range []*fieldmaskpb.FieldMask{nil, {}, {Paths: []string{"createdBy"}}} {
-		_, err := srv.UpdateScorecard(ctx, &auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{}, UpdateMask: mask})
+	for _, mask := range [][]string{
+		nil, {}, {"nope"}, {"id"}, {"*", "nope"}, {"nope", "*"},
+	} {
+		_, err := srv.UpdateScorecard(ctx, &auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{}, XJsonMask: mask})
 		assert.Equal(t, codes.InvalidArgument, errors.Code(err), mask)
 	}
 }
 
 // The frontend list call: fields=id&fields=editable&fields=id&...&sort=&page=1&size=10
 // (id twice, no teams or items).
-func TestSearchScorecardsFrontendFields(t *testing.T) {
+func TestListScorecardsFrontendFields(t *testing.T) {
 	m := mocks.NewMockScorecardStore(gomock.NewController(t))
 	srv := NewScorecardServer(service.NewScorecardService(m))
-	ctx := auth.ContextWithSession(context.Background(), &auth.Session{DomainID: 1, UserID: 2})
+	ctx := auth.ContextWithSession(t.Context(), &auth.Session{DomainID: 1, UserID: 2})
 
 	fields := []string{
 		"id", "editable", "id", "name", "description", "created_at", "created_by", "updated_at", "updated_by", "enabled",
@@ -394,7 +399,7 @@ func TestSearchScorecardsFrontendFields(t *testing.T) {
 	m.EXPECT().Search(ctx, int64(1), &model.ScorecardSearch{Page: 1, Size: 10, Fields: fields}, gomock.Any()).
 		Return([]*model.ScorecardView{{Scorecard: model.Scorecard{ID: 4, Name: "Quality", Editable: true}}}, false, nil)
 
-	got, err := srv.SearchScorecards(ctx, &auditv1.SearchScorecardsRequest{Page: 1, Size: 10, Sort: "", Fields: fields})
+	got, err := srv.ListScorecards(ctx, &auditv1.ListScorecardsRequest{Page: 1, Size: 10, Sort: "", Fields: fields})
 	require.NoError(t, err)
 	require.Len(t, got.GetItems(), 1)
 	assert.Equal(t, "Quality", got.GetItems()[0].GetName())
@@ -504,26 +509,26 @@ func TestProtoValidation(t *testing.T) {
 		})
 	}
 
-	mask := &fieldmaskpb.FieldMask{Paths: []string{"name"}}
+	mask := []string{"name"}
 
 	for name, msg := range map[string]proto.Message{
-		"update without scorecard": &auditv1.UpdateScorecardRequest{Id: 1, UpdateMask: mask},
-		"update id 0":              &auditv1.UpdateScorecardRequest{Scorecard: &auditv1.Scorecard{}, UpdateMask: mask},
+		"update without scorecard": &auditv1.UpdateScorecardRequest{Id: 1, XJsonMask: mask},
+		"update id 0":              &auditv1.UpdateScorecardRequest{Scorecard: &auditv1.Scorecard{}, XJsonMask: mask},
 		"update without mask":      &auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{}},
-		"read id 0":                &auditv1.ReadScorecardRequest{},
+		"get id 0":                 &auditv1.GetScorecardRequest{},
 		"delete id 0":              &auditv1.DeleteScorecardRequest{},
-		// A search filter by UNSPECIFIED would silently match nothing.
-		"search unspecified type": &auditv1.SearchScorecardsRequest{Types: []auditv1.InteractionType{0}},
-		"search unknown type":     &auditv1.SearchScorecardsRequest{Types: []auditv1.InteractionType{9}},
-		"search size 1001":        &auditv1.SearchScorecardsRequest{Size: 1001},
-		"search negative page":    &auditv1.SearchScorecardsRequest{Page: -1},
+		// A list filter by UNSPECIFIED would silently match nothing.
+		"list unspecified type": &auditv1.ListScorecardsRequest{Types: []auditv1.InteractionType{0}},
+		"list unknown type":     &auditv1.ListScorecardsRequest{Types: []auditv1.InteractionType{9}},
+		"list size 1001":        &auditv1.ListScorecardsRequest{Size: 1001},
+		"list negative page":    &auditv1.ListScorecardsRequest{Page: -1},
 	} {
 		require.Error(t, v.Validate(msg), name)
 	}
 
-	require.NoError(t, v.Validate(&auditv1.SearchScorecardsRequest{Size: 1000, Types: []auditv1.InteractionType{2}}))
+	require.NoError(t, v.Validate(&auditv1.ListScorecardsRequest{Size: 1000, Types: []auditv1.InteractionType{2}}))
 	// Output-only fields are not validated: the server ignores them.
-	require.NoError(t, v.Validate(&auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{Id: -5, CreatedAt: -1}, UpdateMask: mask}))
+	require.NoError(t, v.Validate(&auditv1.UpdateScorecardRequest{Id: 1, Scorecard: &auditv1.Scorecard{Id: -5, CreatedAt: -1}, XJsonMask: mask}))
 }
 
 // An enum number outside int16 must not wrap into a valid value (65537 would become 1, the call type): it is clamped

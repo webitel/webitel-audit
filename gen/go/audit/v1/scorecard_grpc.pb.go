@@ -19,11 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ScorecardService_CreateScorecard_FullMethodName  = "/webitel.audit.v1.ScorecardService/CreateScorecard"
-	ScorecardService_SearchScorecards_FullMethodName = "/webitel.audit.v1.ScorecardService/SearchScorecards"
-	ScorecardService_ReadScorecard_FullMethodName    = "/webitel.audit.v1.ScorecardService/ReadScorecard"
-	ScorecardService_UpdateScorecard_FullMethodName  = "/webitel.audit.v1.ScorecardService/UpdateScorecard"
-	ScorecardService_DeleteScorecard_FullMethodName  = "/webitel.audit.v1.ScorecardService/DeleteScorecard"
+	ScorecardService_CreateScorecard_FullMethodName = "/webitel.audit.v1.ScorecardService/CreateScorecard"
+	ScorecardService_ListScorecards_FullMethodName  = "/webitel.audit.v1.ScorecardService/ListScorecards"
+	ScorecardService_GetScorecard_FullMethodName    = "/webitel.audit.v1.ScorecardService/GetScorecard"
+	ScorecardService_UpdateScorecard_FullMethodName = "/webitel.audit.v1.ScorecardService/UpdateScorecard"
+	ScorecardService_DeleteScorecard_FullMethodName = "/webitel.audit.v1.ScorecardService/DeleteScorecard"
 )
 
 // ScorecardServiceClient is the client API for ScorecardService service.
@@ -33,9 +33,9 @@ const (
 // ScorecardService manages audit scorecards (audit forms).
 type ScorecardServiceClient interface {
 	CreateScorecard(ctx context.Context, in *CreateScorecardRequest, opts ...grpc.CallOption) (*CreateScorecardResponse, error)
-	SearchScorecards(ctx context.Context, in *SearchScorecardsRequest, opts ...grpc.CallOption) (*SearchScorecardsResponse, error)
-	ReadScorecard(ctx context.Context, in *ReadScorecardRequest, opts ...grpc.CallOption) (*ReadScorecardResponse, error)
-	// UpdateScorecard changes the fields listed in update_mask.
+	ListScorecards(ctx context.Context, in *ListScorecardsRequest, opts ...grpc.CallOption) (*ListScorecardsResponse, error)
+	GetScorecard(ctx context.Context, in *GetScorecardRequest, opts ...grpc.CallOption) (*GetScorecardResponse, error)
+	// UpdateScorecard changes the fields listed in x_json_mask.
 	UpdateScorecard(ctx context.Context, in *UpdateScorecardRequest, opts ...grpc.CallOption) (*UpdateScorecardResponse, error)
 	// DeleteScorecard deletes the scorecard permanently; refused when it has evaluations.
 	DeleteScorecard(ctx context.Context, in *DeleteScorecardRequest, opts ...grpc.CallOption) (*DeleteScorecardResponse, error)
@@ -59,20 +59,20 @@ func (c *scorecardServiceClient) CreateScorecard(ctx context.Context, in *Create
 	return out, nil
 }
 
-func (c *scorecardServiceClient) SearchScorecards(ctx context.Context, in *SearchScorecardsRequest, opts ...grpc.CallOption) (*SearchScorecardsResponse, error) {
+func (c *scorecardServiceClient) ListScorecards(ctx context.Context, in *ListScorecardsRequest, opts ...grpc.CallOption) (*ListScorecardsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SearchScorecardsResponse)
-	err := c.cc.Invoke(ctx, ScorecardService_SearchScorecards_FullMethodName, in, out, cOpts...)
+	out := new(ListScorecardsResponse)
+	err := c.cc.Invoke(ctx, ScorecardService_ListScorecards_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *scorecardServiceClient) ReadScorecard(ctx context.Context, in *ReadScorecardRequest, opts ...grpc.CallOption) (*ReadScorecardResponse, error) {
+func (c *scorecardServiceClient) GetScorecard(ctx context.Context, in *GetScorecardRequest, opts ...grpc.CallOption) (*GetScorecardResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReadScorecardResponse)
-	err := c.cc.Invoke(ctx, ScorecardService_ReadScorecard_FullMethodName, in, out, cOpts...)
+	out := new(GetScorecardResponse)
+	err := c.cc.Invoke(ctx, ScorecardService_GetScorecard_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -106,9 +106,9 @@ func (c *scorecardServiceClient) DeleteScorecard(ctx context.Context, in *Delete
 // ScorecardService manages audit scorecards (audit forms).
 type ScorecardServiceServer interface {
 	CreateScorecard(context.Context, *CreateScorecardRequest) (*CreateScorecardResponse, error)
-	SearchScorecards(context.Context, *SearchScorecardsRequest) (*SearchScorecardsResponse, error)
-	ReadScorecard(context.Context, *ReadScorecardRequest) (*ReadScorecardResponse, error)
-	// UpdateScorecard changes the fields listed in update_mask.
+	ListScorecards(context.Context, *ListScorecardsRequest) (*ListScorecardsResponse, error)
+	GetScorecard(context.Context, *GetScorecardRequest) (*GetScorecardResponse, error)
+	// UpdateScorecard changes the fields listed in x_json_mask.
 	UpdateScorecard(context.Context, *UpdateScorecardRequest) (*UpdateScorecardResponse, error)
 	// DeleteScorecard deletes the scorecard permanently; refused when it has evaluations.
 	DeleteScorecard(context.Context, *DeleteScorecardRequest) (*DeleteScorecardResponse, error)
@@ -125,11 +125,11 @@ type UnimplementedScorecardServiceServer struct{}
 func (UnimplementedScorecardServiceServer) CreateScorecard(context.Context, *CreateScorecardRequest) (*CreateScorecardResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateScorecard not implemented")
 }
-func (UnimplementedScorecardServiceServer) SearchScorecards(context.Context, *SearchScorecardsRequest) (*SearchScorecardsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method SearchScorecards not implemented")
+func (UnimplementedScorecardServiceServer) ListScorecards(context.Context, *ListScorecardsRequest) (*ListScorecardsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListScorecards not implemented")
 }
-func (UnimplementedScorecardServiceServer) ReadScorecard(context.Context, *ReadScorecardRequest) (*ReadScorecardResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReadScorecard not implemented")
+func (UnimplementedScorecardServiceServer) GetScorecard(context.Context, *GetScorecardRequest) (*GetScorecardResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetScorecard not implemented")
 }
 func (UnimplementedScorecardServiceServer) UpdateScorecard(context.Context, *UpdateScorecardRequest) (*UpdateScorecardResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateScorecard not implemented")
@@ -176,38 +176,38 @@ func _ScorecardService_CreateScorecard_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
-func _ScorecardService_SearchScorecards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SearchScorecardsRequest)
+func _ScorecardService_ListScorecards_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListScorecardsRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ScorecardServiceServer).SearchScorecards(ctx, in)
+		return srv.(ScorecardServiceServer).ListScorecards(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: ScorecardService_SearchScorecards_FullMethodName,
+		FullMethod: ScorecardService_ListScorecards_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ScorecardServiceServer).SearchScorecards(ctx, req.(*SearchScorecardsRequest))
+		return srv.(ScorecardServiceServer).ListScorecards(ctx, req.(*ListScorecardsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _ScorecardService_ReadScorecard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReadScorecardRequest)
+func _ScorecardService_GetScorecard_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetScorecardRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ScorecardServiceServer).ReadScorecard(ctx, in)
+		return srv.(ScorecardServiceServer).GetScorecard(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: ScorecardService_ReadScorecard_FullMethodName,
+		FullMethod: ScorecardService_GetScorecard_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ScorecardServiceServer).ReadScorecard(ctx, req.(*ReadScorecardRequest))
+		return srv.(ScorecardServiceServer).GetScorecard(ctx, req.(*GetScorecardRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -260,12 +260,12 @@ var ScorecardService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ScorecardService_CreateScorecard_Handler,
 		},
 		{
-			MethodName: "SearchScorecards",
-			Handler:    _ScorecardService_SearchScorecards_Handler,
+			MethodName: "ListScorecards",
+			Handler:    _ScorecardService_ListScorecards_Handler,
 		},
 		{
-			MethodName: "ReadScorecard",
-			Handler:    _ScorecardService_ReadScorecard_Handler,
+			MethodName: "GetScorecard",
+			Handler:    _ScorecardService_GetScorecard_Handler,
 		},
 		{
 			MethodName: "UpdateScorecard",

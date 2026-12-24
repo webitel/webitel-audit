@@ -8,8 +8,9 @@ import (
 )
 
 var Module = fx.Module("grpc_handler",
-	fx.Provide(NewScorecardServer),
-	fx.Invoke(func(s *grpcserver.Server, scorecards *ScorecardServer) {
+	fx.Provide(NewScorecardServer, NewRatingServer),
+	fx.Invoke(func(s *grpcserver.Server, scorecards *ScorecardServer, ratings *RatingServer) {
 		auditv1.RegisterScorecardServiceServer(s, scorecards)
+		auditv1.RegisterRatingServiceServer(s, ratings)
 	}),
 )

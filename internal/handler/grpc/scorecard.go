@@ -54,32 +54,32 @@ func (s *ScorecardServer) CreateScorecard(ctx context.Context, req *auditv1.Crea
 	return &auditv1.CreateScorecardResponse{Scorecard: scorecardToProto(out)}, nil
 }
 
-func (s *ScorecardServer) ReadScorecard(ctx context.Context, req *auditv1.ReadScorecardRequest) (*auditv1.ReadScorecardResponse, error) {
+func (s *ScorecardServer) GetScorecard(ctx context.Context, req *auditv1.GetScorecardRequest) (*auditv1.GetScorecardResponse, error) {
 	id, err := scorecardID(req.GetId())
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := s.service.Read(ctx, id)
+	out, err := s.service.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	return &auditv1.ReadScorecardResponse{Scorecard: scorecardToProto(out)}, nil
+	return &auditv1.GetScorecardResponse{Scorecard: scorecardToProto(out)}, nil
 }
 
-func (s *ScorecardServer) SearchScorecards(ctx context.Context, req *auditv1.SearchScorecardsRequest) (*auditv1.SearchScorecardsResponse, error) {
+func (s *ScorecardServer) ListScorecards(ctx context.Context, req *auditv1.ListScorecardsRequest) (*auditv1.ListScorecardsResponse, error) {
 	search, err := searchFromProto(req)
 	if err != nil {
 		return nil, err
 	}
 
-	items, next, err := s.service.Search(ctx, search)
+	items, next, err := s.service.List(ctx, search)
 	if err != nil {
 		return nil, err
 	}
 
-	out := &auditv1.SearchScorecardsResponse{Next: next, Items: make([]*auditv1.Scorecard, 0, len(items))}
+	out := &auditv1.ListScorecardsResponse{Next: next, Items: make([]*auditv1.Scorecard, 0, len(items))}
 	for _, it := range items {
 		out.Items = append(out.Items, scorecardToProto(it))
 	}
@@ -93,7 +93,7 @@ func (s *ScorecardServer) UpdateScorecard(ctx context.Context, req *auditv1.Upda
 		return nil, err
 	}
 
-	mask, err := updateMaskFromProto(req.GetUpdateMask().GetPaths())
+	mask, err := updateMaskFromProto(req.GetXJsonMask())
 	if err != nil {
 		return nil, err
 	}
@@ -135,40 +135,52 @@ func scorecardID(id int64) (int32, error) {
 	return int32(id), nil
 }
 
-// updateMaskFromProto resolves update_mask paths (Scorecard field names, proto or JSON spelling) to the service
+// updateMaskFromProto resolves x_json_mask paths (Scorecard field names, proto or JSON spelling) to the service
 // mask. "*" is every field; an empty mask and any other path, nested ones included, are rejected.
 func updateMaskFromProto(paths []string) ([]string, error) {
-	if len(paths) == 0 {
-		return nil, errors.InvalidArgument("update_mask names no fields", errors.WithID("audit.scorecard.mask_required"))
-	}
+	return maskFromProto(paths, (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields(), updateMask, model.MaskAll, "scorecard")
+}
 
-	fields := (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields()
-
-	var mask []string
+// maskFromProto resolves mask paths, by their root ("answers.[0].score" is "answers"), to the model mask names; "*" is all.
+// An output-only field is ignored; a mask with no field to change or an unknown field is InvalidArgument with id audit.<entity>.mask_*.
+func maskFromProto(
+	paths []string, fields protoreflect.FieldDescriptors, names map[protoreflect.Name]string, all []string, entity string,
+) ([]string, error) {
+	var (
+		mask []string
+		star bool
+	)
 
 	for _, path := range paths {
 		if path == "*" {
-			return slices.Clone(model.MaskAll), nil
+			star = true
+
+			continue
 		}
 
-		fd := fields.ByJSONName(path)
+		root, _, _ := strings.Cut(path, ".")
+
+		fd := fields.ByJSONName(root)
 		if fd == nil {
-			fd = fields.ByName(protoreflect.Name(path))
+			fd = fields.ByName(protoreflect.Name(root))
 		}
 
-		var name string
-		if fd != nil {
-			name = updateMask[fd.Name()]
+		if fd == nil {
+			return nil, errors.InvalidArgument("mask: unknown field "+path,
+				errors.WithID("audit."+entity+".mask_unknown"), errors.WithValue("field", path))
 		}
 
-		if name == "" {
-			return nil, errors.InvalidArgument("update_mask: unknown field "+path,
-				errors.WithID("audit.scorecard.mask_unknown"), errors.WithValue("field", path))
-		}
-
-		if !slices.Contains(mask, name) {
+		if name := names[fd.Name()]; name != "" && !slices.Contains(mask, name) {
 			mask = append(mask, name)
 		}
+	}
+
+	if star {
+		return slices.Clone(all), nil
+	}
+
+	if len(mask) == 0 {
+		return nil, errors.InvalidArgument("mask names no field to change", errors.WithID("audit."+entity+".mask_required"))
 	}
 
 	return mask, nil
@@ -176,7 +188,7 @@ func updateMaskFromProto(paths []string) ([]string, error) {
 
 // searchFromProto resolves fields, by JSON or proto name of Scorecard, to the store names
 // and refuses a name that is not a Scorecard field, or a page above MaxItemsPageSize that asks for items.
-func searchFromProto(req *auditv1.SearchScorecardsRequest) (*model.ScorecardSearch, error) {
+func searchFromProto(req *auditv1.ListScorecardsRequest) (*model.ScorecardSearch, error) {
 	out := &model.ScorecardSearch{
 		Page:     int(req.GetPage()),
 		Size:     int(req.GetSize()),
@@ -211,7 +223,8 @@ func searchFromProto(req *auditv1.SearchScorecardsRequest) (*model.ScorecardSear
 	if out.Size > model.MaxItemsPageSize && slices.Contains(out.Fields, "items") {
 		return nil, errors.InvalidArgument(
 			fmt.Sprintf("size must be at most %d when items are requested; read one scorecard for more", model.MaxItemsPageSize),
-			errors.WithID("audit.scorecard.items_page_size"), errors.WithValue("field", "size"))
+			errors.WithID("audit.scorecard.items_page_size"), errors.WithValue("field", "size"),
+		)
 	}
 
 	for _, t := range req.GetTypes() {
@@ -373,9 +386,17 @@ func scorecardToProto(v *model.ScorecardView) *auditv1.Scorecard {
 		out.Teams = append(out.Teams, lookupToProto(&t))
 	}
 
-	for _, it := range v.Items {
+	out.Items = itemsToProto(v.Items)
+
+	return out
+}
+
+func itemsToProto(items []model.Item) []*auditv1.Item {
+	var out []*auditv1.Item
+
+	for _, it := range items {
 		if it.Criterion != nil {
-			out.Items = append(out.Items, &auditv1.Item{Kind: &auditv1.Item_Criterion{Criterion: criterionToProto(it.Criterion)}})
+			out = append(out, &auditv1.Item{Kind: &auditv1.Item_Criterion{Criterion: criterionToProto(it.Criterion)}})
 		}
 
 		g := it.Group
@@ -388,7 +409,7 @@ func scorecardToProto(v *model.ScorecardView) *auditv1.Scorecard {
 			pg.Criteria = append(pg.Criteria, criterionToProto(&g.Criteria[i]))
 		}
 
-		out.Items = append(out.Items, &auditv1.Item{Kind: &auditv1.Item_Group{Group: pg}})
+		out = append(out, &auditv1.Item{Kind: &auditv1.Item_Group{Group: pg}})
 	}
 
 	return out

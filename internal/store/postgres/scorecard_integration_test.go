@@ -40,8 +40,8 @@ const bootstrapSQL = `
 CREATE SCHEMA IF NOT EXISTS directory;
 CREATE SCHEMA IF NOT EXISTS call_center;
 CREATE TABLE IF NOT EXISTS directory.wbt_domain (dc bigint PRIMARY KEY, name text);
-CREATE TABLE IF NOT EXISTS directory.wbt_auth (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, UNIQUE (id, dc));
-CREATE TABLE IF NOT EXISTS directory.wbt_user (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, username text);
+CREATE TABLE IF NOT EXISTS directory.wbt_auth (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, can_login boolean NOT NULL DEFAULT false, UNIQUE (id, dc));
+CREATE TABLE IF NOT EXISTS directory.wbt_user (id bigint PRIMARY KEY, dc bigint NOT NULL, name text, username text, deleted_at timestamptz);
 CREATE TABLE IF NOT EXISTS directory.wbt_class (id bigint PRIMARY KEY, dc bigint NOT NULL, name text NOT NULL);
 CREATE TABLE IF NOT EXISTS directory.wbt_default_acl (object bigint, grantor bigint, subject bigint, access smallint);
 CREATE TABLE IF NOT EXISTS directory.wbt_auth_member (member_id bigint, role_id bigint);
@@ -131,7 +131,7 @@ type fixture struct {
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	db, err := testPM.Primary()
 	require.NoError(t, err)
 
@@ -197,7 +197,7 @@ func countRows(t *testing.T, table string, scorecardID int32) int {
 	require.NoError(t, err)
 
 	var n int
-	require.NoError(t, db.QueryRow(context.Background(),
+	require.NoError(t, db.QueryRow(t.Context(),
 		`SELECT count(*) FROM `+table+` WHERE scorecard_id = $1`, scorecardID).Scan(&n))
 
 	return n
@@ -209,7 +209,7 @@ func create(t *testing.T, f fixture, name string) *model.ScorecardView {
 	in := sample(f, name)
 	require.NoError(t, in.Validate())
 
-	out, err := newStore().Create(context.Background(), f.dc, in)
+	out, err := newStore().Create(t.Context(), f.dc, in)
 	require.NoError(t, err)
 
 	return out
@@ -233,7 +233,7 @@ func asOwner(f fixture) context.Context {
 func searchNames(t *testing.T, s *ScorecardStore, dc int64, p model.ScorecardSearch) []string {
 	t.Helper()
 
-	items, _, err := s.Search(context.Background(), dc, &p, nil)
+	items, _, err := s.Search(t.Context(), dc, &p, nil)
 	require.NoError(t, err)
 
 	out := make([]string, 0, len(items))
@@ -248,10 +248,10 @@ func TestScorecardCreateReadRoundTrip(t *testing.T) {
 	f := newFixture(t)
 	in := sample(f, "Round trip")
 
-	out, err := newStore().Create(context.Background(), f.dc, in)
+	out, err := newStore().Create(t.Context(), f.dc, in)
 	require.NoError(t, err)
 
-	got, err := newStore().Read(context.Background(), f.dc, out.ID, nil)
+	got, err := newStore().Read(t.Context(), f.dc, out.ID, nil)
 	require.NoError(t, err)
 
 	assert.Equal(t, "Round trip", got.Name)
@@ -270,7 +270,7 @@ func TestScorecardCreateACL(t *testing.T) {
 	db, err := testPM.Primary()
 	require.NoError(t, err)
 
-	rows, err := db.Query(context.Background(),
+	rows, err := db.Query(t.Context(),
 		`SELECT subject, access FROM audit.scorecard_acl WHERE object = $1 ORDER BY subject`, out.ID)
 	require.NoError(t, err)
 
@@ -297,7 +297,7 @@ func TestScorecardCreateUnknownTeam(t *testing.T) {
 	in := sample(f, "Foreign team")
 	in.TeamIDs = []int64{g.teamA}
 
-	_, err := newStore().Create(context.Background(), f.dc, in)
+	_, err := newStore().Create(t.Context(), f.dc, in)
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 	assert.Equal(t, "audit.scorecard.team_unknown", errors.ID(err))
 }
@@ -306,7 +306,7 @@ func TestScorecardDuplicateName(t *testing.T) {
 	f := newFixture(t)
 	create(t, f, "Twice")
 
-	_, err := newStore().Create(context.Background(), f.dc, sample(f, "Twice"))
+	_, err := newStore().Create(t.Context(), f.dc, sample(f, "Twice"))
 	assert.Equal(t, codes.AlreadyExists, errors.Code(err))
 	assert.Equal(t, "audit.scorecard.name_exists", errors.ID(err))
 }
@@ -316,7 +316,7 @@ func TestScorecardDomainIsolation(t *testing.T) {
 	g := newFixture(t)
 	out := create(t, f, "Isolated")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, err := s.Read(ctx, g.dc, out.ID, nil)
 	assert.Equal(t, codes.NotFound, errors.Code(err))
@@ -339,7 +339,7 @@ func TestScorecardRBAC(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "RBAC")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	_, err := s.Read(ctx, f.dc, out.ID, &store.RBAC{Roles: []int64{f.role}})
 	require.NoError(t, err)
@@ -368,7 +368,7 @@ func TestScorecardRBAC(t *testing.T) {
 func TestScorecardSearch(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	a := sample(f, "Alpha form")
 	a.TeamIDs = []int64{f.teamA}
@@ -478,7 +478,7 @@ func TestScorecardSearch(t *testing.T) {
 func TestScorecardSearchWildcard(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, name := range []string{"test", "Testing form", "Latest", "Other", "te%st", "te_st"} {
 		in := sample(f, name)
@@ -509,7 +509,7 @@ func TestScorecardSearchWildcard(t *testing.T) {
 func TestScorecardSearchFrontendFields(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	older := create(t, f, "Older")
 	newer := create(t, f, "Newer")
@@ -539,7 +539,7 @@ func TestScorecardUpdateReplacesChildren(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Update")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	upd := out.Scorecard
 	upd.Name = "Updated"
@@ -574,7 +574,7 @@ func TestScorecardDroppedGroupDeletesItsCriteria(t *testing.T) {
 	upd := out.Clone()
 	upd.Items = upd.Items[1:]
 
-	got, err := update(context.Background(), s, f.dc, &upd, nil)
+	got, err := update(t.Context(), s, f.dc, &upd, nil)
 	require.NoError(t, err)
 	require.Len(t, got.Items, 1)
 	assert.Equal(t, "Tone", got.Items[0].Criterion.Text)
@@ -586,7 +586,7 @@ func TestScorecardDroppedGroupDeletesItsCriteria(t *testing.T) {
 func TestScorecardItemsOrderInterleaved(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	yes := func(q string) model.Criterion { return model.Criterion{Type: model.CriterionTypeYes, Text: q} }
 	loose := func(q string) model.Item {
@@ -657,7 +657,7 @@ func TestScorecardUpdateRejectsForeignIDs(t *testing.T) {
 	victim := create(t, f, "Victim")
 	out := create(t, f, "Attacker")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for name, mutate := range map[string]func(*model.Scorecard){
 		"criterion": func(u *model.Scorecard) { crit(u, 0).ID = crit(victim, 0).ID },
@@ -687,7 +687,7 @@ func childXmins(t *testing.T, id int32) map[string]string {
 	db, err := testPM.Primary()
 	require.NoError(t, err)
 
-	rows, err := db.Query(context.Background(), `
+	rows, err := db.Query(t.Context(), `
 		SELECT 'group:' || id, xmin::text FROM audit.scorecard_group WHERE scorecard_id = $1
 		UNION ALL
 		SELECT 'criterion:' || id, xmin::text FROM audit.scorecard_criterion WHERE scorecard_id = $1
@@ -740,7 +740,7 @@ func TestScorecardOptionUpsert(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Options")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 	good, bad := crit(out, 1).Options[0].ID, crit(out, 1).Options[1].ID
 
 	before := childXmins(t, out.ID)
@@ -786,7 +786,7 @@ func TestScorecardOptionMovesBetweenCriteria(t *testing.T) {
 		Options: []model.Option{{ID: uuid.New(), Name: "Fine", Score: 1}, moved},
 	}})
 
-	got, err := update(context.Background(), s, f.dc, &upd, nil)
+	got, err := update(t.Context(), s, f.dc, &upd, nil)
 	require.NoError(t, err)
 	require.Len(t, crit(got, 2).Options, 2)
 	assert.Equal(t, moved, crit(got, 2).Options[1])
@@ -923,7 +923,7 @@ func TestScorecardDelete(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Delete me")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	require.NoError(t, s.Delete(ctx, f.dc, out.ID, nil))
 
@@ -947,7 +947,7 @@ func waitForLockWaiters(t *testing.T, n int, like string) bool {
 	return assert.Eventually(t, func() bool {
 		var waiting int
 
-		err := db.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity
+		err := db.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
 			WHERE datname = current_database() AND pid <> pg_backend_pid()
 				AND wait_event_type = 'Lock' AND query LIKE '%' || $1 || '%'`, like).Scan(&waiting)
 
@@ -959,7 +959,7 @@ func TestScorecardConcurrentPatchesBothSurvive(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Concurrent")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	addCriterion := func(sc *model.Scorecard, _ bool) error {
 		sc.Items = append(sc.Items, model.Item{Criterion: &model.Criterion{Type: model.CriterionTypeYes, Text: "Added"}})
@@ -1001,7 +1001,7 @@ func TestScorecardPatchRBAC(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Patch RBAC")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	db, err := testPM.Primary()
 	require.NoError(t, err)
@@ -1029,7 +1029,7 @@ func TestScorecardGroupNamesCaseSensitive(t *testing.T) {
 	in.Normalize()
 	require.NoError(t, in.Validate())
 
-	out, err := newStore().Create(context.Background(), f.dc, in)
+	out, err := newStore().Create(t.Context(), f.dc, in)
 	require.NoError(t, err)
 	assert.Len(t, out.Items, 3)
 }
@@ -1040,7 +1040,7 @@ func TestScorecardCreatedByRequired(t *testing.T) {
 	in.CreatedBy = 0
 
 	// The store writes NULL for a zero creator, so the NOT NULL constraint is what rejects it.
-	_, err := newStore().Create(context.Background(), f.dc, in)
+	_, err := newStore().Create(t.Context(), f.dc, in)
 	assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 	assert.Equal(t, "store.pg.not_null", errors.ID(err))
 	assert.Equal(t, "created_by", errors.Value(err, "column"))
@@ -1052,7 +1052,7 @@ func TestScorecardDeletedTeamCascades(t *testing.T) {
 	f := newFixture(t)
 	out := create(t, f, "Only A")
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	db, err := testPM.Primary()
 	require.NoError(t, err)
@@ -1082,7 +1082,7 @@ func TestScorecardDeletedTeamCascades(t *testing.T) {
 func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 	f := newFixture(t)
 	s := newStore()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	in := sample(f, "Names")
 	in.Enabled = false // the required criterion of sample goes with its group

@@ -43,6 +43,7 @@ func options(cfg *config.Config) fx.Option {
 		healthfx.Module(healthfx.Config{HTTPAddr: cfg.Health.Addr}),
 
 		postgres.Module,
+		changeLog(cfg),
 		service.Module,
 
 		serving(cfg),
