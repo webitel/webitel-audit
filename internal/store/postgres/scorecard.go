@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc/codes"
 
 	"github.com/webitel/webitel-go-kit/infra/pgw"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
@@ -67,6 +68,12 @@ var (
 	// Ids are global uuid keys: a payload must not take over rows of another scorecard.
 	errScorecardForeignID = errors.InvalidArgument("id belongs to another scorecard",
 		errors.WithID("audit.scorecard.foreign_id"))
+	errScorecardInEnabledPlan = errors.New("scorecard is used by an enabled plan",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_enabled_plan"))
+	errScorecardTypesInEnabledPlan = errors.New("scorecard types must cover the types of its enabled plans",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.types_used_by_enabled_plan"))
+	errScorecardInPlan = errors.New("scorecard is used by a plan",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_plan"))
 )
 
 var scorecardSortable = map[string]string{
@@ -121,7 +128,7 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 		// editable keeps its default (true); the trigger scorecard_set_rbac_acl writes the owner and role ACL.
 		sql, args, err := psql.Insert("audit.scorecard").
 			Columns("domain_id", "name", "description", "enabled", "types", "created_by", "updated_by").
-			Values(domainID, in.Name, nullIfEmpty(in.Description), in.Enabled,
+			Values(domainID, in.Name, nullIfZero(in.Description), in.Enabled,
 				in.Types, nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
 			Suffix("RETURNING id").
 			ToSql()
@@ -224,9 +231,21 @@ func (s *ScorecardStore) Patch(
 // save writes in over the locked scorecard in.ID and reads it back; teams and items are written only when they
 // differ from before.
 func save(ctx context.Context, tx querier, domainID int64, before, in *model.Scorecard) (*model.ScorecardView, error) {
+	if before.Enabled && !in.Enabled {
+		if err := checkNoEnabledPlan(ctx, tx, domainID, in.ID); err != nil {
+			return nil, err
+		}
+	}
+
+	if !slices.Equal(before.Types, in.Types) {
+		if err := checkEnabledPlanTypes(ctx, tx, domainID, in.ID, in.Types); err != nil {
+			return nil, err
+		}
+	}
+
 	sql, args, err := psql.Update("audit.scorecard").
 		Set("name", in.Name).
-		Set("description", nullIfEmpty(in.Description)).
+		Set("description", nullIfZero(in.Description)).
 		Set("enabled", in.Enabled).
 		Set("types", in.Types).
 		Set("updated_at", squirrel.Expr("now()")).
@@ -269,8 +288,46 @@ func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, r
 
 		_, err = tx.Exec(ctx, `DELETE FROM audit.scorecard WHERE id = $1 AND domain_id = $2`, id, domainID)
 
-		return err
+		return parseScorecardError(err)
 	})
+}
+
+// checkNoEnabledPlan refuses to disable a scorecard an enabled plan uses. The caller holds the scorecard row lock and
+// plan writes take a share lock on it (checkPlanScorecard), so no plan can be enabled on it before the commit.
+func checkNoEnabledPlan(ctx context.Context, tx querier, domainID int64, id int32) error {
+	var used bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan WHERE scorecard_id = $1 AND domain_id = $2 AND enabled)`,
+		id, domainID).Scan(&used)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if used {
+		return errScorecardInEnabledPlan
+	}
+
+	return nil
+}
+
+// checkEnabledPlanTypes refuses types that leave out a type of an enabled plan, under the same locks as checkNoEnabledPlan.
+func checkEnabledPlanTypes(
+	ctx context.Context, tx querier, domainID int64, id int32, types []model.InteractionType,
+) error {
+	var conflict bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan
+		WHERE scorecard_id = $1 AND domain_id = $2 AND enabled AND NOT types <@ $3::smallint[])`,
+		id, domainID, types).Scan(&conflict)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if conflict {
+		return errScorecardTypesInEnabledPlan
+	}
+
+	return nil
 }
 
 // The caller holds the scorecard row lock (lockScorecard), so concurrent ratings cannot insert the same content twice.
@@ -334,7 +391,7 @@ func rbacFilter(rbac *store.RBAC, access int) squirrel.Sqlizer {
 		rbac.Roles, access, access)
 }
 
-// parseScorecardError gives the duplicate form name and the unknown team their own ids, the rest goes through ParseError.
+// parseScorecardError gives the duplicate form name, the unknown team and a delete blocked by a plan their own ids, the rest goes through ParseError.
 func parseScorecardError(err error) error {
 	var pgErr *pgconn.PgError
 	if !stderrors.As(err, &pgErr) {
@@ -348,6 +405,8 @@ func parseScorecardError(err error) error {
 	case scorecardTeamFKConstraint:
 		// The team was deleted between the domain check of replaceTeams and the insert.
 		return errors.Wrap(errScorecardTeamUnknown, errors.WithCause(err))
+	case planScorecardFKConstraint:
+		return errors.Wrap(errScorecardInPlan, errors.WithCause(err))
 	}
 
 	return ParseError(err)
@@ -780,7 +839,7 @@ func queueCriterion(batch *pgx.Batch, scorecardID int32, groupID *uuid.UUID, pos
 		SELECT FROM audit.scorecard_criterion WHERE id = @id AND scorecard_id = @scorecard_id AND NOT EXISTS (SELECT FROM up)`,
 		pgx.NamedArgs{
 			"id": c.ID, "scorecard_id": scorecardID, "group_id": groupID, "position": position, "type": c.Type,
-			"text": c.Text, "description": nullIfEmpty(c.Description), "required": c.Required,
+			"text": c.Text, "description": nullIfZero(c.Description), "required": c.Required,
 			"critical": c.Critical, "allow_na": c.AllowNA, "min_score": minScore,
 			"max_score": maxScore, "weight": c.Weight, "comment_required": c.CommentRequired,
 			"comment_threshold": c.CommentThreshold,
@@ -861,14 +920,6 @@ func replaceTeams(ctx context.Context, tx querier, domainID int64, id int32, tea
 	}
 
 	return nil
-}
-
-func nullIfEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-
-	return &s
 }
 
 func nullIfZero[T comparable](v T) *T {

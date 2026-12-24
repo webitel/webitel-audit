@@ -91,6 +91,69 @@ var WebitelAPI = WebitelServicesInfo{
 			},
 		},
 	},
+	"PlanService": WebitelServices{
+		ObjClass: "cc_audit_plan",
+		AdditionalLicenses: []string{
+			"QUALITY_AUDITOR",
+		},
+		WebitelMethods: map[string]WebitelMethod{
+			"CreatePlan": WebitelMethod{
+				Access: 0,
+				Input:  "CreatePlanRequest",
+				Output: "CreatePlanResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans",
+						Method: "POST",
+					},
+				},
+			},
+			"ListPlans": WebitelMethod{
+				Access: 1,
+				Input:  "ListPlansRequest",
+				Output: "ListPlansResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans",
+						Method: "GET",
+					},
+				},
+			},
+			"GetPlan": WebitelMethod{
+				Access: 1,
+				Input:  "GetPlanRequest",
+				Output: "GetPlanResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans/{id}",
+						Method: "GET",
+					},
+				},
+			},
+			"UpdatePlan": WebitelMethod{
+				Access: 2,
+				Input:  "UpdatePlanRequest",
+				Output: "UpdatePlanResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans/{id}",
+						Method: "PATCH",
+					},
+				},
+			},
+			"DeletePlan": WebitelMethod{
+				Access: 3,
+				Input:  "DeletePlanRequest",
+				Output: "DeletePlanResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans/{id}",
+						Method: "DELETE",
+					},
+				},
+			},
+		},
+	},
 	"RatingService": WebitelServices{
 		ObjClass: "rating",
 		AdditionalLicenses: []string{

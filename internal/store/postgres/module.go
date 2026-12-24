@@ -14,8 +14,12 @@ import (
 )
 
 var Module = fx.Module("postgres",
-	fx.Provide(ProvidePoolManager, fx.Annotate(NewScorecardStore, fx.As(new(store.ScorecardStore))),
-		fx.Annotate(NewRatingStore, fx.As(new(store.RatingStore)))),
+	fx.Provide(
+		ProvidePoolManager,
+		fx.Annotate(NewScorecardStore, fx.As(new(store.ScorecardStore))),
+		fx.Annotate(NewRatingStore, fx.As(new(store.RatingStore))),
+		fx.Annotate(NewPlanStore, fx.As(new(store.PlanStore))),
+	),
 	fx.Invoke(registerHealth),
 )
 

@@ -87,6 +87,15 @@ func TestParseScorecardErrorTeamFK(t *testing.T) {
 	assert.Equal(t, "store.pg.foreign_key", errors.ID(other))
 }
 
+func TestParseScorecardErrorPlanFK(t *testing.T) {
+	pgErr := &pgconn.PgError{Code: "23503", ConstraintName: planScorecardFKConstraint}
+
+	got := parseScorecardError(pgErr)
+	assert.Equal(t, codes.FailedPrecondition, errors.Code(got))
+	assert.Equal(t, "audit.scorecard.used_by_plan", errors.ID(got))
+	assert.ErrorIs(t, got, pgErr)
+}
+
 func TestSameIDs(t *testing.T) {
 	assert.True(t, sameIDs(nil, []int64{}))
 	assert.True(t, sameIDs([]int64{3, 1}, []int64{1, 3}), "order does not matter")
