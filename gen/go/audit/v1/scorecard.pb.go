@@ -12,7 +12,6 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -851,27 +850,27 @@ func (x *CreateScorecardRequest) GetScorecard() *Scorecard {
 	return nil
 }
 
-type ReadScorecardRequest struct {
+type GetScorecardRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadScorecardRequest) Reset() {
-	*x = ReadScorecardRequest{}
+func (x *GetScorecardRequest) Reset() {
+	*x = GetScorecardRequest{}
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadScorecardRequest) String() string {
+func (x *GetScorecardRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadScorecardRequest) ProtoMessage() {}
+func (*GetScorecardRequest) ProtoMessage() {}
 
-func (x *ReadScorecardRequest) ProtoReflect() protoreflect.Message {
+func (x *GetScorecardRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -883,12 +882,12 @@ func (x *ReadScorecardRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadScorecardRequest.ProtoReflect.Descriptor instead.
-func (*ReadScorecardRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetScorecardRequest.ProtoReflect.Descriptor instead.
+func (*GetScorecardRequest) Descriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *ReadScorecardRequest) GetId() int64 {
+func (x *GetScorecardRequest) GetId() int64 {
 	if x != nil {
 		return x.Id
 	}
@@ -901,7 +900,7 @@ type UpdateScorecardRequest struct {
 	Scorecard *Scorecard             `protobuf:"bytes,2,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
 	// Fields of scorecard to change: name, description, enabled, types, teams, items; "*" is all of them.
 	// Required: an empty mask is rejected. A listed field is replaced as sent (an omitted value clears it).
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	XJsonMask     []string `protobuf:"bytes,3,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -950,9 +949,9 @@ func (x *UpdateScorecardRequest) GetScorecard() *Scorecard {
 	return nil
 }
 
-func (x *UpdateScorecardRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
+func (x *UpdateScorecardRequest) GetXJsonMask() []string {
 	if x != nil {
-		return x.UpdateMask
+		return x.XJsonMask
 	}
 	return nil
 }
@@ -1045,27 +1044,27 @@ func (x *CreateScorecardResponse) GetScorecard() *Scorecard {
 	return nil
 }
 
-type ReadScorecardResponse struct {
+type GetScorecardResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Scorecard     *Scorecard             `protobuf:"bytes,1,opt,name=scorecard,proto3" json:"scorecard,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReadScorecardResponse) Reset() {
-	*x = ReadScorecardResponse{}
+func (x *GetScorecardResponse) Reset() {
+	*x = GetScorecardResponse{}
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReadScorecardResponse) String() string {
+func (x *GetScorecardResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReadScorecardResponse) ProtoMessage() {}
+func (*GetScorecardResponse) ProtoMessage() {}
 
-func (x *ReadScorecardResponse) ProtoReflect() protoreflect.Message {
+func (x *GetScorecardResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1077,12 +1076,12 @@ func (x *ReadScorecardResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReadScorecardResponse.ProtoReflect.Descriptor instead.
-func (*ReadScorecardResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetScorecardResponse.ProtoReflect.Descriptor instead.
+func (*GetScorecardResponse) Descriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *ReadScorecardResponse) GetScorecard() *Scorecard {
+func (x *GetScorecardResponse) GetScorecard() *Scorecard {
 	if x != nil {
 		return x.Scorecard
 	}
@@ -1169,7 +1168,7 @@ func (*DeleteScorecardResponse) Descriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{16}
 }
 
-type SearchScorecardsRequest struct {
+type ListScorecardsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Page number, starting from 1. Empty returns the first page.
 	Page int32 `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
@@ -1194,20 +1193,20 @@ type SearchScorecardsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchScorecardsRequest) Reset() {
-	*x = SearchScorecardsRequest{}
+func (x *ListScorecardsRequest) Reset() {
+	*x = ListScorecardsRequest{}
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchScorecardsRequest) String() string {
+func (x *ListScorecardsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchScorecardsRequest) ProtoMessage() {}
+func (*ListScorecardsRequest) ProtoMessage() {}
 
-func (x *SearchScorecardsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListScorecardsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1219,89 +1218,89 @@ func (x *SearchScorecardsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchScorecardsRequest.ProtoReflect.Descriptor instead.
-func (*SearchScorecardsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListScorecardsRequest.ProtoReflect.Descriptor instead.
+func (*ListScorecardsRequest) Descriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *SearchScorecardsRequest) GetPage() int32 {
+func (x *ListScorecardsRequest) GetPage() int32 {
 	if x != nil {
 		return x.Page
 	}
 	return 0
 }
 
-func (x *SearchScorecardsRequest) GetSize() int32 {
+func (x *ListScorecardsRequest) GetSize() int32 {
 	if x != nil {
 		return x.Size
 	}
 	return 0
 }
 
-func (x *SearchScorecardsRequest) GetQ() string {
+func (x *ListScorecardsRequest) GetQ() string {
 	if x != nil {
 		return x.Q
 	}
 	return ""
 }
 
-func (x *SearchScorecardsRequest) GetSort() string {
+func (x *ListScorecardsRequest) GetSort() string {
 	if x != nil {
 		return x.Sort
 	}
 	return ""
 }
 
-func (x *SearchScorecardsRequest) GetFields() []string {
+func (x *ListScorecardsRequest) GetFields() []string {
 	if x != nil {
 		return x.Fields
 	}
 	return nil
 }
 
-func (x *SearchScorecardsRequest) GetIds() []int64 {
+func (x *ListScorecardsRequest) GetIds() []int64 {
 	if x != nil {
 		return x.Ids
 	}
 	return nil
 }
 
-func (x *SearchScorecardsRequest) GetTeamIds() []int64 {
+func (x *ListScorecardsRequest) GetTeamIds() []int64 {
 	if x != nil {
 		return x.TeamIds
 	}
 	return nil
 }
 
-func (x *SearchScorecardsRequest) GetEnabled() bool {
+func (x *ListScorecardsRequest) GetEnabled() bool {
 	if x != nil && x.Enabled != nil {
 		return *x.Enabled
 	}
 	return false
 }
 
-func (x *SearchScorecardsRequest) GetEditable() bool {
+func (x *ListScorecardsRequest) GetEditable() bool {
 	if x != nil && x.Editable != nil {
 		return *x.Editable
 	}
 	return false
 }
 
-func (x *SearchScorecardsRequest) GetUserId() int64 {
+func (x *ListScorecardsRequest) GetUserId() int64 {
 	if x != nil {
 		return x.UserId
 	}
 	return 0
 }
 
-func (x *SearchScorecardsRequest) GetTypes() []InteractionType {
+func (x *ListScorecardsRequest) GetTypes() []InteractionType {
 	if x != nil {
 		return x.Types
 	}
 	return nil
 }
 
-type SearchScorecardsResponse struct {
+type ListScorecardsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Next          bool                   `protobuf:"varint,1,opt,name=next,proto3" json:"next,omitempty"`
 	Items         []*Scorecard           `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
@@ -1309,20 +1308,20 @@ type SearchScorecardsResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SearchScorecardsResponse) Reset() {
-	*x = SearchScorecardsResponse{}
+func (x *ListScorecardsResponse) Reset() {
+	*x = ListScorecardsResponse{}
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SearchScorecardsResponse) String() string {
+func (x *ListScorecardsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SearchScorecardsResponse) ProtoMessage() {}
+func (*ListScorecardsResponse) ProtoMessage() {}
 
-func (x *SearchScorecardsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListScorecardsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_webitel_audit_v1_scorecard_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1334,19 +1333,19 @@ func (x *SearchScorecardsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SearchScorecardsResponse.ProtoReflect.Descriptor instead.
-func (*SearchScorecardsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListScorecardsResponse.ProtoReflect.Descriptor instead.
+func (*ListScorecardsResponse) Descriptor() ([]byte, []int) {
 	return file_webitel_audit_v1_scorecard_proto_rawDescGZIP(), []int{18}
 }
 
-func (x *SearchScorecardsResponse) GetNext() bool {
+func (x *ListScorecardsResponse) GetNext() bool {
 	if x != nil {
 		return x.Next
 	}
 	return false
 }
 
-func (x *SearchScorecardsResponse) GetItems() []*Scorecard {
+func (x *ListScorecardsResponse) GetItems() []*Scorecard {
 	if x != nil {
 		return x.Items
 	}
@@ -1357,7 +1356,7 @@ var File_webitel_audit_v1_scorecard_proto protoreflect.FileDescriptor
 
 const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\n" +
-	" webitel/audit/v1/scorecard.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a google/protobuf/field_mask.proto\x1a\x1aproto/webitel/option.proto\"\xdf\x03\n" +
+	" webitel/audit/v1/scorecard.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1aproto/webitel/option.proto\"\xdf\x03\n" +
 	"\tScorecard\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -1428,24 +1427,23 @@ const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\x10comment_required\x18\x02 \x01(\bR\x0fcommentRequired:{\xbaHx\x1av\n" +
 	"\x14yes.critical_comment\x125comment_required must be set for a critical criterion\x1a'!this.critical || this.comment_required\"[\n" +
 	"\x16CreateScorecardRequest\x12A\n" +
-	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\"/\n" +
-	"\x14ReadScorecardRequest\x12\x17\n" +
-	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"\xb9\x01\n" +
+	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\".\n" +
+	"\x13GetScorecardRequest\x12\x17\n" +
+	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"\x9e\x01\n" +
 	"\x16UpdateScorecardRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x12A\n" +
-	"\tscorecard\x18\x02 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\x12C\n" +
-	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x06\xbaH\x03\xc8\x01\x01R\n" +
-	"updateMask\"1\n" +
+	"\tscorecard\x18\x02 \x01(\v2\x1b.webitel.audit.v1.ScorecardB\x06\xbaH\x03\xc8\x01\x01R\tscorecard\x12(\n" +
+	"\vx_json_mask\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\txJsonMask\"1\n" +
 	"\x16DeleteScorecardRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"T\n" +
 	"\x17CreateScorecardResponse\x129\n" +
-	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"R\n" +
-	"\x15ReadScorecardResponse\x129\n" +
+	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"Q\n" +
+	"\x14GetScorecardResponse\x129\n" +
 	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"T\n" +
 	"\x17UpdateScorecardResponse\x129\n" +
 	"\tscorecard\x18\x01 \x01(\v2\x1b.webitel.audit.v1.ScorecardR\tscorecard\"\x19\n" +
-	"\x17DeleteScorecardResponse\"\xf9\x02\n" +
-	"\x17SearchScorecardsRequest\x12\x1b\n" +
+	"\x17DeleteScorecardResponse\"\xf7\x02\n" +
+	"\x15ListScorecardsRequest\x12\x1b\n" +
 	"\x04page\x18\x01 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00R\x04page\x12\x1e\n" +
 	"\x04size\x18\x02 \x01(\x05B\n" +
 	"\xbaH\a\x1a\x05\x18\xe8\a(\x00R\x04size\x12\f\n" +
@@ -1461,19 +1459,19 @@ const file_webitel_audit_v1_scorecard_proto_rawDesc = "" +
 	"\x05types\x18\v \x03(\x0e2!.webitel.audit.v1.InteractionTypeB\x0f\xbaH\f\x92\x01\t\"\a\x82\x01\x04\x10\x01 \x00R\x05typesB\n" +
 	"\n" +
 	"\b_enabledB\v\n" +
-	"\t_editable\"a\n" +
-	"\x18SearchScorecardsResponse\x12\x12\n" +
+	"\t_editable\"_\n" +
+	"\x16ListScorecardsResponse\x12\x12\n" +
 	"\x04next\x18\x01 \x01(\bR\x04next\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.webitel.audit.v1.ScorecardR\x05items*\x85\x01\n" +
 	"\x0fInteractionType\x12 \n" +
 	"\x1cINTERACTION_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15INTERACTION_TYPE_CALL\x10\x01\x12\x19\n" +
 	"\x15INTERACTION_TYPE_CHAT\x10\x02\x12\x1a\n" +
-	"\x16INTERACTION_TYPE_EMAIL\x10\x032\x91\x06\n" +
+	"\x16INTERACTION_TYPE_EMAIL\x10\x032\x88\x06\n" +
 	"\x10ScorecardService\x12\x93\x01\n" +
-	"\x0fCreateScorecard\x12(.webitel.audit.v1.CreateScorecardRequest\x1a).webitel.audit.v1.CreateScorecardResponse\"+\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02!:\tscorecard\"\x14/v1/audit/scorecards\x12\x8b\x01\n" +
-	"\x10SearchScorecards\x12).webitel.audit.v1.SearchScorecardsRequest\x1a*.webitel.audit.v1.SearchScorecardsResponse\" \x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/audit/scorecards\x12\x87\x01\n" +
-	"\rReadScorecard\x12&.webitel.audit.v1.ReadScorecardRequest\x1a'.webitel.audit.v1.ReadScorecardResponse\"%\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/audit/scorecards/{id}\x12\x98\x01\n" +
+	"\x0fCreateScorecard\x12(.webitel.audit.v1.CreateScorecardRequest\x1a).webitel.audit.v1.CreateScorecardResponse\"+\x90\xb5\x18\x00\x82\xd3\xe4\x93\x02!:\tscorecard\"\x14/v1/audit/scorecards\x12\x85\x01\n" +
+	"\x0eListScorecards\x12'.webitel.audit.v1.ListScorecardsRequest\x1a(.webitel.audit.v1.ListScorecardsResponse\" \x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/audit/scorecards\x12\x84\x01\n" +
+	"\fGetScorecard\x12%.webitel.audit.v1.GetScorecardRequest\x1a&.webitel.audit.v1.GetScorecardResponse\"%\x90\xb5\x18\x01\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/audit/scorecards/{id}\x12\x98\x01\n" +
 	"\x0fUpdateScorecard\x12(.webitel.audit.v1.UpdateScorecardRequest\x1a).webitel.audit.v1.UpdateScorecardResponse\"0\x90\xb5\x18\x02\x82\xd3\xe4\x93\x02&:\tscorecard2\x19/v1/audit/scorecards/{id}\x12\x8d\x01\n" +
 	"\x0fDeleteScorecard\x12(.webitel.audit.v1.DeleteScorecardRequest\x1a).webitel.audit.v1.DeleteScorecardResponse\"%\x90\xb5\x18\x03\x82\xd3\xe4\x93\x02\x1b*\x19/v1/audit/scorecards/{id}\x1a$\x8a\xb5\x18\rcc_audit_form\x92\xb5\x18\x0fQUALITY_AUDITORB\xc2\x01\n" +
 	"\x14com.webitel.audit.v1B\x0eScorecardProtoP\x01Z8github.com/webitel/webitel-audit/gen/go/audit/v1;auditv1\xa2\x02\x03WAX\xaa\x02\x10Webitel.Audit.V1\xca\x02\x10Webitel\\Audit\\V1\xe2\x02\x1cWebitel\\Audit\\V1\\GPBMetadata\xea\x02\x12Webitel::Audit::V1b\x06proto3"
@@ -1493,28 +1491,27 @@ func file_webitel_audit_v1_scorecard_proto_rawDescGZIP() []byte {
 var file_webitel_audit_v1_scorecard_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_webitel_audit_v1_scorecard_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_webitel_audit_v1_scorecard_proto_goTypes = []any{
-	(InteractionType)(0),             // 0: webitel.audit.v1.InteractionType
-	(*Scorecard)(nil),                // 1: webitel.audit.v1.Scorecard
-	(*Item)(nil),                     // 2: webitel.audit.v1.Item
-	(*Group)(nil),                    // 3: webitel.audit.v1.Group
-	(*Criterion)(nil),                // 4: webitel.audit.v1.Criterion
-	(*Score)(nil),                    // 5: webitel.audit.v1.Score
-	(*ScoreRange)(nil),               // 6: webitel.audit.v1.ScoreRange
-	(*Choice)(nil),                   // 7: webitel.audit.v1.Choice
-	(*Option)(nil),                   // 8: webitel.audit.v1.Option
-	(*Yes)(nil),                      // 9: webitel.audit.v1.Yes
-	(*CreateScorecardRequest)(nil),   // 10: webitel.audit.v1.CreateScorecardRequest
-	(*ReadScorecardRequest)(nil),     // 11: webitel.audit.v1.ReadScorecardRequest
-	(*UpdateScorecardRequest)(nil),   // 12: webitel.audit.v1.UpdateScorecardRequest
-	(*DeleteScorecardRequest)(nil),   // 13: webitel.audit.v1.DeleteScorecardRequest
-	(*CreateScorecardResponse)(nil),  // 14: webitel.audit.v1.CreateScorecardResponse
-	(*ReadScorecardResponse)(nil),    // 15: webitel.audit.v1.ReadScorecardResponse
-	(*UpdateScorecardResponse)(nil),  // 16: webitel.audit.v1.UpdateScorecardResponse
-	(*DeleteScorecardResponse)(nil),  // 17: webitel.audit.v1.DeleteScorecardResponse
-	(*SearchScorecardsRequest)(nil),  // 18: webitel.audit.v1.SearchScorecardsRequest
-	(*SearchScorecardsResponse)(nil), // 19: webitel.audit.v1.SearchScorecardsResponse
-	(*Lookup)(nil),                   // 20: general.Lookup
-	(*fieldmaskpb.FieldMask)(nil),    // 21: google.protobuf.FieldMask
+	(InteractionType)(0),            // 0: webitel.audit.v1.InteractionType
+	(*Scorecard)(nil),               // 1: webitel.audit.v1.Scorecard
+	(*Item)(nil),                    // 2: webitel.audit.v1.Item
+	(*Group)(nil),                   // 3: webitel.audit.v1.Group
+	(*Criterion)(nil),               // 4: webitel.audit.v1.Criterion
+	(*Score)(nil),                   // 5: webitel.audit.v1.Score
+	(*ScoreRange)(nil),              // 6: webitel.audit.v1.ScoreRange
+	(*Choice)(nil),                  // 7: webitel.audit.v1.Choice
+	(*Option)(nil),                  // 8: webitel.audit.v1.Option
+	(*Yes)(nil),                     // 9: webitel.audit.v1.Yes
+	(*CreateScorecardRequest)(nil),  // 10: webitel.audit.v1.CreateScorecardRequest
+	(*GetScorecardRequest)(nil),     // 11: webitel.audit.v1.GetScorecardRequest
+	(*UpdateScorecardRequest)(nil),  // 12: webitel.audit.v1.UpdateScorecardRequest
+	(*DeleteScorecardRequest)(nil),  // 13: webitel.audit.v1.DeleteScorecardRequest
+	(*CreateScorecardResponse)(nil), // 14: webitel.audit.v1.CreateScorecardResponse
+	(*GetScorecardResponse)(nil),    // 15: webitel.audit.v1.GetScorecardResponse
+	(*UpdateScorecardResponse)(nil), // 16: webitel.audit.v1.UpdateScorecardResponse
+	(*DeleteScorecardResponse)(nil), // 17: webitel.audit.v1.DeleteScorecardResponse
+	(*ListScorecardsRequest)(nil),   // 18: webitel.audit.v1.ListScorecardsRequest
+	(*ListScorecardsResponse)(nil),  // 19: webitel.audit.v1.ListScorecardsResponse
+	(*Lookup)(nil),                  // 20: general.Lookup
 }
 var file_webitel_audit_v1_scorecard_proto_depIdxs = []int32{
 	20, // 0: webitel.audit.v1.Scorecard.created_by:type_name -> general.Lookup
@@ -1532,27 +1529,26 @@ var file_webitel_audit_v1_scorecard_proto_depIdxs = []int32{
 	8,  // 12: webitel.audit.v1.Choice.options:type_name -> webitel.audit.v1.Option
 	1,  // 13: webitel.audit.v1.CreateScorecardRequest.scorecard:type_name -> webitel.audit.v1.Scorecard
 	1,  // 14: webitel.audit.v1.UpdateScorecardRequest.scorecard:type_name -> webitel.audit.v1.Scorecard
-	21, // 15: webitel.audit.v1.UpdateScorecardRequest.update_mask:type_name -> google.protobuf.FieldMask
-	1,  // 16: webitel.audit.v1.CreateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	1,  // 17: webitel.audit.v1.ReadScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	1,  // 18: webitel.audit.v1.UpdateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
-	0,  // 19: webitel.audit.v1.SearchScorecardsRequest.types:type_name -> webitel.audit.v1.InteractionType
-	1,  // 20: webitel.audit.v1.SearchScorecardsResponse.items:type_name -> webitel.audit.v1.Scorecard
-	10, // 21: webitel.audit.v1.ScorecardService.CreateScorecard:input_type -> webitel.audit.v1.CreateScorecardRequest
-	18, // 22: webitel.audit.v1.ScorecardService.SearchScorecards:input_type -> webitel.audit.v1.SearchScorecardsRequest
-	11, // 23: webitel.audit.v1.ScorecardService.ReadScorecard:input_type -> webitel.audit.v1.ReadScorecardRequest
-	12, // 24: webitel.audit.v1.ScorecardService.UpdateScorecard:input_type -> webitel.audit.v1.UpdateScorecardRequest
-	13, // 25: webitel.audit.v1.ScorecardService.DeleteScorecard:input_type -> webitel.audit.v1.DeleteScorecardRequest
-	14, // 26: webitel.audit.v1.ScorecardService.CreateScorecard:output_type -> webitel.audit.v1.CreateScorecardResponse
-	19, // 27: webitel.audit.v1.ScorecardService.SearchScorecards:output_type -> webitel.audit.v1.SearchScorecardsResponse
-	15, // 28: webitel.audit.v1.ScorecardService.ReadScorecard:output_type -> webitel.audit.v1.ReadScorecardResponse
-	16, // 29: webitel.audit.v1.ScorecardService.UpdateScorecard:output_type -> webitel.audit.v1.UpdateScorecardResponse
-	17, // 30: webitel.audit.v1.ScorecardService.DeleteScorecard:output_type -> webitel.audit.v1.DeleteScorecardResponse
-	26, // [26:31] is the sub-list for method output_type
-	21, // [21:26] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	1,  // 15: webitel.audit.v1.CreateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	1,  // 16: webitel.audit.v1.GetScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	1,  // 17: webitel.audit.v1.UpdateScorecardResponse.scorecard:type_name -> webitel.audit.v1.Scorecard
+	0,  // 18: webitel.audit.v1.ListScorecardsRequest.types:type_name -> webitel.audit.v1.InteractionType
+	1,  // 19: webitel.audit.v1.ListScorecardsResponse.items:type_name -> webitel.audit.v1.Scorecard
+	10, // 20: webitel.audit.v1.ScorecardService.CreateScorecard:input_type -> webitel.audit.v1.CreateScorecardRequest
+	18, // 21: webitel.audit.v1.ScorecardService.ListScorecards:input_type -> webitel.audit.v1.ListScorecardsRequest
+	11, // 22: webitel.audit.v1.ScorecardService.GetScorecard:input_type -> webitel.audit.v1.GetScorecardRequest
+	12, // 23: webitel.audit.v1.ScorecardService.UpdateScorecard:input_type -> webitel.audit.v1.UpdateScorecardRequest
+	13, // 24: webitel.audit.v1.ScorecardService.DeleteScorecard:input_type -> webitel.audit.v1.DeleteScorecardRequest
+	14, // 25: webitel.audit.v1.ScorecardService.CreateScorecard:output_type -> webitel.audit.v1.CreateScorecardResponse
+	19, // 26: webitel.audit.v1.ScorecardService.ListScorecards:output_type -> webitel.audit.v1.ListScorecardsResponse
+	15, // 27: webitel.audit.v1.ScorecardService.GetScorecard:output_type -> webitel.audit.v1.GetScorecardResponse
+	16, // 28: webitel.audit.v1.ScorecardService.UpdateScorecard:output_type -> webitel.audit.v1.UpdateScorecardResponse
+	17, // 29: webitel.audit.v1.ScorecardService.DeleteScorecard:output_type -> webitel.audit.v1.DeleteScorecardResponse
+	25, // [25:30] is the sub-list for method output_type
+	20, // [20:25] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_webitel_audit_v1_scorecard_proto_init() }

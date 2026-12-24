@@ -45,10 +45,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"SearchScorecards": WebitelMethod{
+			"ListScorecards": WebitelMethod{
 				Access: 1,
-				Input:  "SearchScorecardsRequest",
-				Output: "SearchScorecardsResponse",
+				Input:  "ListScorecardsRequest",
+				Output: "ListScorecardsResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards",
@@ -56,10 +56,10 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
-			"ReadScorecard": WebitelMethod{
+			"GetScorecard": WebitelMethod{
 				Access: 1,
-				Input:  "ReadScorecardRequest",
-				Output: "ReadScorecardResponse",
+				Input:  "GetScorecardRequest",
+				Output: "GetScorecardResponse",
 				HttpBindings: []*HttpBinding{
 					{
 						Path:   "/v1/audit/scorecards/{id}",
