@@ -147,11 +147,11 @@ func TestNoSessionNeverReachesStore(t *testing.T) {
 			_, err := svc.Create(ctx, validScorecard())
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "create")
 
-			_, err = svc.Read(ctx, 1)
-			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "read")
+			_, err = svc.Get(ctx, 1)
+			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "get")
 
-			_, _, err = svc.Search(ctx, &model.ScorecardSearch{})
-			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "search")
+			_, _, err = svc.List(ctx, &model.ScorecardSearch{})
+			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "list")
 
 			_, err = svc.Update(ctx, &model.Scorecard{ID: 1, Name: "Renamed"}, []string{model.MaskName})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "update")
@@ -182,10 +182,10 @@ func TestRBACOnlyWhenRequired(t *testing.T) {
 			m.EXPECT().Delete(gomock.Any(), testDomain, int32(3), tt.want).Return(nil)
 			m.EXPECT().Patch(gomock.Any(), testDomain, int32(3), tt.want, gomock.Any()).Return(&model.ScorecardView{}, nil)
 
-			_, err := svc.Read(callCtx(t, auditv1.ScorecardService_ReadScorecard_FullMethodName, tt.super), 3)
+			_, err := svc.Get(callCtx(t, auditv1.ScorecardService_GetScorecard_FullMethodName, tt.super), 3)
 			require.NoError(t, err)
 
-			_, _, err = svc.Search(callCtx(t, auditv1.ScorecardService_SearchScorecards_FullMethodName, tt.super), params)
+			_, _, err = svc.List(callCtx(t, auditv1.ScorecardService_ListScorecards_FullMethodName, tt.super), params)
 			require.NoError(t, err)
 
 			err = svc.Delete(callCtx(t, auditv1.ScorecardService_DeleteScorecard_FullMethodName, tt.super), 3)
@@ -401,10 +401,10 @@ func TestUpdateFrozenStructure(t *testing.T) {
 // The agent comes from the request (the agent being rated), not from the session.
 func TestSearchAgentFromRequest(t *testing.T) {
 	svc, m := newService(t)
-	ctx := callCtx(t, auditv1.ScorecardService_SearchScorecards_FullMethodName, true)
+	ctx := callCtx(t, auditv1.ScorecardService_ListScorecards_FullMethodName, true)
 
 	m.EXPECT().Search(ctx, testDomain, &model.ScorecardSearch{UserID: 999}, nil).Return(nil, false, nil)
 
-	_, _, err := svc.Search(ctx, &model.ScorecardSearch{UserID: 999})
+	_, _, err := svc.List(ctx, &model.ScorecardSearch{UserID: 999})
 	require.NoError(t, err)
 }

@@ -54,32 +54,32 @@ func (s *ScorecardServer) CreateScorecard(ctx context.Context, req *auditv1.Crea
 	return &auditv1.CreateScorecardResponse{Scorecard: scorecardToProto(out)}, nil
 }
 
-func (s *ScorecardServer) ReadScorecard(ctx context.Context, req *auditv1.ReadScorecardRequest) (*auditv1.ReadScorecardResponse, error) {
+func (s *ScorecardServer) GetScorecard(ctx context.Context, req *auditv1.GetScorecardRequest) (*auditv1.GetScorecardResponse, error) {
 	id, err := scorecardID(req.GetId())
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := s.service.Read(ctx, id)
+	out, err := s.service.Get(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 
-	return &auditv1.ReadScorecardResponse{Scorecard: scorecardToProto(out)}, nil
+	return &auditv1.GetScorecardResponse{Scorecard: scorecardToProto(out)}, nil
 }
 
-func (s *ScorecardServer) SearchScorecards(ctx context.Context, req *auditv1.SearchScorecardsRequest) (*auditv1.SearchScorecardsResponse, error) {
+func (s *ScorecardServer) ListScorecards(ctx context.Context, req *auditv1.ListScorecardsRequest) (*auditv1.ListScorecardsResponse, error) {
 	search, err := searchFromProto(req)
 	if err != nil {
 		return nil, err
 	}
 
-	items, next, err := s.service.Search(ctx, search)
+	items, next, err := s.service.List(ctx, search)
 	if err != nil {
 		return nil, err
 	}
 
-	out := &auditv1.SearchScorecardsResponse{Next: next, Items: make([]*auditv1.Scorecard, 0, len(items))}
+	out := &auditv1.ListScorecardsResponse{Next: next, Items: make([]*auditv1.Scorecard, 0, len(items))}
 	for _, it := range items {
 		out.Items = append(out.Items, scorecardToProto(it))
 	}
@@ -93,7 +93,7 @@ func (s *ScorecardServer) UpdateScorecard(ctx context.Context, req *auditv1.Upda
 		return nil, err
 	}
 
-	mask, err := updateMaskFromProto(req.GetUpdateMask().GetPaths())
+	mask, err := updateMaskFromProto(req.GetXJsonMask())
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func scorecardID(id int64) (int32, error) {
 	return int32(id), nil
 }
 
-// updateMaskFromProto resolves update_mask paths (Scorecard field names, proto or JSON spelling) to the service
+// updateMaskFromProto resolves x_json_mask paths (Scorecard field names, proto or JSON spelling) to the service
 // mask. "*" is every field; an empty mask and any other path, nested ones included, are rejected.
 func updateMaskFromProto(paths []string) ([]string, error) {
 	return maskFromProto(paths, (&auditv1.Scorecard{}).ProtoReflect().Descriptor().Fields(), updateMask, model.MaskAll, "scorecard")
@@ -188,7 +188,7 @@ func maskFromProto(
 
 // searchFromProto resolves fields, by JSON or proto name of Scorecard, to the store names
 // and refuses a name that is not a Scorecard field, or a page above MaxItemsPageSize that asks for items.
-func searchFromProto(req *auditv1.SearchScorecardsRequest) (*model.ScorecardSearch, error) {
+func searchFromProto(req *auditv1.ListScorecardsRequest) (*model.ScorecardSearch, error) {
 	out := &model.ScorecardSearch{
 		Page:     int(req.GetPage()),
 		Size:     int(req.GetSize()),

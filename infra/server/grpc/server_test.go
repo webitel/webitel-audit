@@ -226,7 +226,7 @@ func TestScorecardServiceNeedsAuth(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	_, err := auditv1.NewScorecardServiceClient(conn).ReadScorecard(ctx, &auditv1.ReadScorecardRequest{Id: 1})
+	_, err := auditv1.NewScorecardServiceClient(conn).GetScorecard(ctx, &auditv1.GetScorecardRequest{Id: 1})
 	assert.Equal(t, codes.Unauthenticated, status.Code(err), "no token")
 
 	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})

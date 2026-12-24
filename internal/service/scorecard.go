@@ -37,7 +37,7 @@ func (s *ScorecardService) Create(ctx context.Context, in *model.Scorecard) (*mo
 	return s.store.Create(ctx, sess.DomainID, in)
 }
 
-func (s *ScorecardService) Read(ctx context.Context, id int32) (*model.ScorecardView, error) {
+func (s *ScorecardService) Get(ctx context.Context, id int32) (*model.ScorecardView, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, err
@@ -46,7 +46,7 @@ func (s *ScorecardService) Read(ctx context.Context, id int32) (*model.Scorecard
 	return s.store.Read(ctx, sess.DomainID, id, rbac(ctx, sess))
 }
 
-func (s *ScorecardService) Search(ctx context.Context, params *model.ScorecardSearch) ([]*model.ScorecardView, bool, error) {
+func (s *ScorecardService) List(ctx context.Context, params *model.ScorecardSearch) ([]*model.ScorecardView, bool, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, false, err
