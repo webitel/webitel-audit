@@ -424,12 +424,12 @@ func TestRatingMerge(t *testing.T) {
 	}}
 
 	r := base()
-	r.Merge(in, []string{MaskRatingComment}, 9, now)
+	require.NoError(t, r.Merge(in, []string{MaskRatingComment}, 9, now))
 	assert.Equal(t, "new", r.Comment)
 	assert.Equal(t, base().Answers, r.Answers)
 
 	r = base()
-	r.Merge(in, []string{MaskRatingAnswers}, 9, now)
+	require.NoError(t, r.Merge(in, []string{MaskRatingAnswers}, 9, now))
 	assert.Equal(t, "old", r.Comment)
 	require.Len(t, r.Answers, 3)
 	assert.Equal(t, old, r.Answers[0].UpdatedAt, "unchanged answer keeps its stamp")
@@ -439,9 +439,42 @@ func TestRatingMerge(t *testing.T) {
 	assert.Equal(t, now, r.Answers[2].UpdatedAt)
 
 	r = base()
-	r.Merge(&Rating{}, MaskRatingAll, 9, now)
+	require.NoError(t, r.Merge(&Rating{}, MaskRatingAll, 9, now))
 	assert.Empty(t, r.Comment)
 	assert.Empty(t, r.Answers, "answers in the mask but not sent: all become not answered")
+}
+
+// An immutable field in the mask with the stored value is ignored; another value is refused.
+func TestRatingMergeImmutable(t *testing.T) {
+	tests := []struct {
+		name   string
+		in     *Rating
+		mask   []string
+		wantID string
+	}{
+		{name: "same_scorecard", in: &Rating{ScorecardID: 4, Comment: "new"}, mask: []string{MaskRatingScorecard, MaskRatingComment}},
+		{name: "same_interaction", in: &Rating{InteractionID: "call-1", Comment: "new"}, mask: []string{MaskRatingInteraction, MaskRatingComment}},
+		{name: "other_scorecard", in: &Rating{ScorecardID: 5}, mask: []string{MaskRatingComment, MaskRatingScorecard}, wantID: "audit.rating.mask_immutable"},
+		{name: "scorecard_not_sent", in: &Rating{}, mask: []string{MaskRatingScorecard}, wantID: "audit.rating.mask_immutable"},
+		{name: "other_interaction", in: &Rating{InteractionID: "call-2"}, mask: []string{MaskRatingInteraction}, wantID: "audit.rating.mask_immutable"},
+		{name: "other_values_not_in_mask", in: &Rating{ScorecardID: 5, InteractionID: "call-2", Comment: "new"}, mask: []string{MaskRatingComment}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &Rating{ScorecardID: 4, InteractionID: "call-1", Comment: "old"}
+
+			err := r.Merge(tt.in, tt.mask, 9, time.Now())
+			if tt.wantID != "" {
+				assert.Equal(t, tt.wantID, errors.ID(err))
+				assert.Equal(t, codes.InvalidArgument, errors.Code(err))
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, &Rating{ScorecardID: 4, InteractionID: "call-1", Comment: "new"}, r)
+		})
+	}
 }
 
 func TestSameAnswers(t *testing.T) {
@@ -471,12 +504,12 @@ func TestRatingMergeDropsBlankAnswers(t *testing.T) {
 	stored := []Answer{{CriterionID: c1, Score: ptr(float32(1)), UpdatedAt: old, UpdatedBy: 7}}
 
 	r := &Rating{Answers: stored}
-	r.Merge(&Rating{Answers: []Answer{{CriterionID: c1, Score: ptr(float32(1))}, {CriterionID: c2}, {CriterionID: c3, Comment: " "}}},
-		MaskRatingAll, 9, old.Add(time.Hour))
+	require.NoError(t, r.Merge(&Rating{Answers: []Answer{{CriterionID: c1, Score: ptr(float32(1))}, {CriterionID: c2}, {CriterionID: c3, Comment: " "}}},
+		MaskRatingAll, 9, old.Add(time.Hour)))
 	assert.True(t, SameAnswers(stored, r.Answers))
 	assert.Equal(t, stored, r.Answers, "stamps kept")
 
 	r = &Rating{Answers: stored}
-	r.Merge(&Rating{Answers: []Answer{stored[0], {CriterionID: c2, Comment: "lonely"}}}, MaskRatingAll, 9, old)
+	require.NoError(t, r.Merge(&Rating{Answers: []Answer{stored[0], {CriterionID: c2, Comment: "lonely"}}}, MaskRatingAll, 9, old))
 	assert.Len(t, r.Answers, 2, "a comment without an answer stays, so Score refuses it")
 }

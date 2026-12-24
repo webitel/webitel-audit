@@ -69,7 +69,10 @@ func (s *RatingService) Update(ctx context.Context, id int64, in *model.Rating, 
 	}
 
 	return s.store.Update(ctx, sess.DomainID, id, authorFilter(ctx, sess), func(r *model.Rating) error {
-		r.Merge(in, mask, sess.UserID, s.now())
+		if err := r.Merge(in, mask, sess.UserID, s.now()); err != nil {
+			return err
+		}
+
 		r.UpdatedBy = sess.UserID
 
 		return nil

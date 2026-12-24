@@ -242,19 +242,38 @@ func (c *Criterion) answerScore(a *Answer) (float32, bool, error) {
 const (
 	MaskRatingAnswers = "answers"
 	MaskRatingComment = "comment"
+	// Immutable: Merge ignores the stored value and refuses another one.
+	MaskRatingScorecard   = "scorecard"
+	MaskRatingInteraction = "interaction_id"
 )
 
+// MaskRatingAll is every field an update can change.
 var MaskRatingAll = []string{MaskRatingAnswers, MaskRatingComment}
 
-func (r *Rating) Merge(in *Rating, mask []string, user int64, now time.Time) {
+func (r *Rating) Merge(in *Rating, mask []string, user int64, now time.Time) error {
 	for _, name := range mask {
 		switch name {
+		case MaskRatingScorecard:
+			if in.ScorecardID != r.ScorecardID {
+				return errImmutable(name)
+			}
+		case MaskRatingInteraction:
+			if in.InteractionID != r.InteractionID {
+				return errImmutable(name)
+			}
 		case MaskRatingComment:
 			r.Comment = in.Comment
 		case MaskRatingAnswers:
 			r.Answers = mergeAnswers(r.Answers, in.Answers, user, now)
 		}
 	}
+
+	return nil
+}
+
+func errImmutable(field string) error {
+	return errors.InvalidArgument(field+" cannot be changed",
+		errors.WithID("audit.rating.mask_immutable"), errors.WithValue("field", field))
 }
 
 func mergeAnswers(old, in []Answer, user int64, now time.Time) []Answer {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"slices"
 	"strconv"
@@ -29,8 +30,10 @@ import (
 )
 
 var ratingUpdateMask = map[protoreflect.Name]string{
-	"answers": model.MaskRatingAnswers,
-	"comment": model.MaskRatingComment,
+	"answers":        model.MaskRatingAnswers,
+	"comment":        model.MaskRatingComment,
+	"scorecard":      model.MaskRatingScorecard,
+	"interaction_id": model.MaskRatingInteraction,
 }
 
 // ratingObjClass is the object class of the rating change log, the same as of the rating rights.
@@ -176,12 +179,27 @@ func (s *RatingServer) UpdateRating(ctx context.Context, req *auditv1.UpdateRati
 		return nil, err
 	}
 
-	answers, err := answersFromProto(req.GetRating().GetAnswers())
+	// Immutable fields alone change nothing.
+	if !slices.ContainsFunc(mask, func(m string) bool { return slices.Contains(model.MaskRatingAll, m) }) {
+		return nil, errors.InvalidArgument("mask names no field to change", errors.WithID("audit.rating.mask_required"))
+	}
+
+	r := req.GetRating()
+
+	answers, err := answersFromProto(r.GetAnswers())
 	if err != nil {
 		return nil, err
 	}
 
-	out, err := s.service.Update(ctx, req.GetId(), &model.Rating{Comment: req.GetRating().GetComment(), Answers: answers}, mask)
+	// An id outside the int column matches no stored scorecard.
+	scorecard := int32(-1)
+	if id := r.GetScorecard().GetId(); id >= 0 && id <= math.MaxInt32 {
+		scorecard = int32(id)
+	}
+
+	out, err := s.service.Update(ctx, req.GetId(), &model.Rating{
+		ScorecardID: scorecard, InteractionID: r.GetInteractionId(), Comment: r.GetComment(), Answers: answers,
+	}, mask)
 	if err != nil {
 		return nil, err
 	}

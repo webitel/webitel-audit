@@ -201,6 +201,10 @@ func TestRatingUpdateMask(t *testing.T) {
 		{name: "unknown_then_all", paths: []string{"nope", "*"}, wantID: "audit.rating.mask_unknown"},
 		{name: "unknown", paths: []string{"comment", "nope"}, wantID: "audit.rating.mask_unknown"},
 		{name: "unknown_root", paths: []string{"interaction.id"}, wantID: "audit.rating.mask_unknown"},
+		{
+			name: "immutable", paths: []string{"interactionId", "scorecard.id", "comment"},
+			want: []string{model.MaskRatingInteraction, model.MaskRatingScorecard, model.MaskRatingComment},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -308,6 +312,69 @@ func TestRatingServerCreate(t *testing.T) {
 		Scorecard: &auditv1.Lookup{Id: 1 << 40}, InteractionId: callID,
 	}})
 	assert.Equal(t, "audit.scorecard.not_found", errors.ID(err))
+}
+
+// scorecard and interaction_id are immutable: the stored value is ignored, another one is refused.
+func TestRatingServerUpdateImmutable(t *testing.T) {
+	tests := []struct {
+		name      string
+		rating    *auditv1.Rating
+		mask      []string
+		toStore   bool
+		wantID    string
+		wantSaved string
+	}{
+		{
+			name: "same_values", rating: &auditv1.Rating{Scorecard: &auditv1.Lookup{Id: 4}, InteractionId: callID, Comment: "new"},
+			mask: []string{"scorecard", "interaction_id", "comment"}, toStore: true, wantSaved: "new",
+		},
+		{
+			name: "other_scorecard", rating: &auditv1.Rating{Scorecard: &auditv1.Lookup{Id: 5}, Comment: "new"},
+			mask: []string{"scorecard", "comment"}, toStore: true, wantID: "audit.rating.mask_immutable",
+		},
+		{
+			name: "scorecard_id_beyond_int32", rating: &auditv1.Rating{Scorecard: &auditv1.Lookup{Id: 1<<32 + 4}, Comment: "new"},
+			mask: []string{"scorecard", "comment"}, toStore: true, wantID: "audit.rating.mask_immutable",
+		},
+		{
+			name: "other_interaction", rating: &auditv1.Rating{InteractionId: "other", Comment: "new"},
+			mask: []string{"interactionId", "comment"}, toStore: true, wantID: "audit.rating.mask_immutable",
+		},
+		{
+			name: "only_immutable", rating: &auditv1.Rating{Scorecard: &auditv1.Lookup{Id: 4}, InteractionId: callID},
+			mask: []string{"scorecard", "interaction_id"}, wantID: "audit.rating.mask_required",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := mocks.NewMockRatingStore(gomock.NewController(t))
+			srv := NewRatingServer(RatingServerParams{Service: service.NewRatingService(m)})
+			ctx := auth.ContextWithSession(t.Context(), raterSession())
+			stored := &model.Rating{ID: 5, ScorecardID: 4, InteractionID: callID, Comment: "old"}
+
+			if tt.toStore {
+				m.EXPECT().Update(gomock.Any(), int64(1), int64(5), gomock.Any(), gomock.Any()).
+					DoAndReturn(func(_ context.Context, _, _ int64, _ *store.AuthorFilter, mutate func(*model.Rating) error) (*model.RatingView, error) {
+						if err := mutate(stored); err != nil {
+							return nil, err
+						}
+
+						return &model.RatingView{Rating: *stored}, nil
+					})
+			}
+
+			_, err := srv.UpdateRating(ctx, &auditv1.UpdateRatingRequest{Id: 5, Rating: tt.rating, XJsonMask: tt.mask})
+			if tt.wantID != "" {
+				assert.Equal(t, tt.wantID, errors.ID(err))
+				assert.Equal(t, codes.InvalidArgument, errors.Code(err))
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantSaved, stored.Comment)
+		})
+	}
 }
 
 type published struct {
