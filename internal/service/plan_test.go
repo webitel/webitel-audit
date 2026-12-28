@@ -69,8 +69,8 @@ func storedPlan() *model.PlanView {
 
 // patchPlanOn makes the store mock run the service callback on was, as the store does under its row lock.
 func patchPlanOn(m *mocks.MockPlanStore, ctx context.Context, was *model.PlanView, check func(*model.Plan)) {
-	m.EXPECT().Patch(ctx, testDomain, was.ID, gomock.Nil(), false, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _, _ int64, _ *store.RBAC, _ bool, mutate func(*model.Plan) error) (*model.PlanView, error) {
+	m.EXPECT().Patch(ctx, testDomain, was.ID, gomock.Nil(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 			next := was.Clone()
 			if err := mutate(&next); err != nil {
 				return nil, err
@@ -145,8 +145,11 @@ func TestPlanNoSessionNeverReachesStore(t *testing.T) {
 			_, _, err = svc.List(ctx, &model.PlanSearch{})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "list")
 
-			_, err = svc.Update(ctx, &model.Plan{ID: 1, Name: "Renamed"}, []string{model.PlanMaskName}, false)
+			_, err = svc.Update(ctx, &model.Plan{ID: 1, Name: "Renamed"}, []string{model.PlanMaskName})
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "update")
+
+			_, err = svc.SetEnabled(ctx, 1, false, false)
+			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "set enabled")
 
 			err = svc.Delete(ctx, 1)
 			assert.Equal(t, codes.Unauthenticated, errors.Code(err), "delete")
@@ -154,19 +157,23 @@ func TestPlanNoSessionNeverReachesStore(t *testing.T) {
 	}
 }
 
-func TestPlanGetListDeleteUseSessionDomain(t *testing.T) {
+func TestPlanCallsUseSessionDomain(t *testing.T) {
 	svc, m := newPlanService(t)
 	params := &model.PlanSearch{Q: "x"}
 	fields := []string{"name"}
 
 	m.EXPECT().Get(gomock.Any(), testDomain, int64(3), fields).Return(&model.PlanView{}, nil)
 	m.EXPECT().List(gomock.Any(), testDomain, params).Return(nil, false, nil)
+	m.EXPECT().SetEnabled(gomock.Any(), testDomain, int64(3), testUser, false, true).Return(&model.PlanView{}, nil)
 	m.EXPECT().Delete(gomock.Any(), testDomain, int64(3)).Return(nil)
 
 	_, err := svc.Get(planCtx(t, auditv1.PlanService_GetPlan_FullMethodName), 3, fields)
 	require.NoError(t, err)
 
 	_, _, err = svc.List(planCtx(t, auditv1.PlanService_ListPlans_FullMethodName), params)
+	require.NoError(t, err)
+
+	_, err = svc.SetEnabled(planCtx(t, auditv1.PlanService_SetPlanEnabled_FullMethodName), 3, false, true)
 	require.NoError(t, err)
 
 	err = svc.Delete(planCtx(t, auditv1.PlanService_DeletePlan_FullMethodName), 3)
@@ -178,12 +185,13 @@ func TestPlanUpdateAppliesOnlyMaskedFields(t *testing.T) {
 	ctx := planCtx(t, auditv1.PlanService_UpdatePlan_FullMethodName)
 	was := storedPlan()
 
-	// The request carries other values everywhere; only name and enabled are in the mask.
+	// The request carries other values everywhere; only name and priority are in the mask.
 	in := &model.Plan{ID: 4, Name: "New name", Description: "ignored", VolumePercent: 0, EvaluatorTeamIDs: []int64{1}}
 
 	patchPlanOn(m, ctx, was, func(got *model.Plan) {
 		assert.Equal(t, "New name", got.Name, "masked")
-		assert.False(t, got.Enabled, "masked")
+		assert.Zero(t, got.Priority, "masked")
+		assert.True(t, got.Enabled)
 		assert.Equal(t, "old description", got.Description)
 		assert.Equal(t, int16(50), got.VolumePercent)
 		assert.Equal(t, []int64{9}, got.EvaluatorTeamIDs)
@@ -192,7 +200,7 @@ func TestPlanUpdateAppliesOnlyMaskedFields(t *testing.T) {
 		assert.Equal(t, testUser, got.UpdatedBy)
 	})
 
-	_, err := svc.Update(ctx, in, []string{model.PlanMaskName, model.PlanMaskEnabled}, false)
+	_, err := svc.Update(ctx, in, []string{model.PlanMaskName, model.PlanMaskPriority})
 	require.NoError(t, err)
 }
 
@@ -211,7 +219,7 @@ func TestPlanUpdateAllFields(t *testing.T) {
 	patchPlanOn(m, ctx, storedPlan(), func(got *model.Plan) {
 		assert.Equal(t, "All", got.Name)
 		assert.Equal(t, "d", got.Description)
-		assert.False(t, got.Enabled)
+		assert.True(t, got.Enabled, "an update never switches the plan")
 		assert.Equal(t, int32(7), got.Priority)
 		assert.Equal(t, int16(100), got.VolumePercent)
 		assert.Nil(t, got.DueIn, "an omitted value in the mask clears the field")
@@ -224,7 +232,7 @@ func TestPlanUpdateAllFields(t *testing.T) {
 		assert.Equal(t, []int64{3, 2}, got.EvaluatorTeamIDs)
 	})
 
-	_, err := svc.Update(ctx, in, model.PlanMaskAll, false)
+	_, err := svc.Update(ctx, in, model.PlanMaskAll)
 	require.NoError(t, err)
 }
 
@@ -242,7 +250,7 @@ func TestPlanUpdateInvalidAfterMerge(t *testing.T) {
 			// A nil check: if the merged plan passed, the store would return no error and the assert below fails.
 			patchPlanOn(m, ctx, storedPlan(), nil)
 
-			_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{mask}, false)
+			_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{mask})
 			assert.Equal(t, codes.InvalidArgument, errors.Code(err))
 		})
 	}
@@ -254,7 +262,7 @@ func TestPlanUpdateRefusesToClearEvaluators(t *testing.T) {
 
 	patchPlanOn(m, ctx, storedPlan(), nil)
 
-	_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{model.PlanMaskEvaluators, model.PlanMaskEnabled}, false)
+	_, err := svc.Update(ctx, &model.Plan{ID: 4}, []string{model.PlanMaskEvaluators})
 	assert.Equal(t, "audit.plan.evaluators_required", errors.ID(err))
 }
 
@@ -263,10 +271,9 @@ func TestPlanUpdateWithoutStoredEvaluators(t *testing.T) {
 		in   *model.Plan
 		mask []string
 	}{
-		"disable":                       {&model.Plan{ID: 4}, []string{model.PlanMaskEnabled}},
-		"disable with empty evaluators": {&model.Plan{ID: 4}, []string{model.PlanMaskEnabled, model.PlanMaskEvaluators}},
-		"edit":                          {&model.Plan{ID: 4, Name: "Renamed"}, []string{model.PlanMaskName}},
-		"assign evaluators":             {&model.Plan{ID: 4, EvaluatorUserIDs: []int64{7}}, []string{model.PlanMaskEvaluators}},
+		"edit with empty evaluators": {&model.Plan{ID: 4}, []string{model.PlanMaskPriority, model.PlanMaskEvaluators}},
+		"edit":                       {&model.Plan{ID: 4, Name: "Renamed"}, []string{model.PlanMaskName}},
+		"assign evaluators":          {&model.Plan{ID: 4, EvaluatorUserIDs: []int64{7}}, []string{model.PlanMaskEvaluators}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, m := newPlanService(t)
@@ -277,7 +284,7 @@ func TestPlanUpdateWithoutStoredEvaluators(t *testing.T) {
 
 			patchPlanOn(m, ctx, was, nil)
 
-			_, err := svc.Update(ctx, tt.in, tt.mask, false)
+			_, err := svc.Update(ctx, tt.in, tt.mask)
 			require.NoError(t, err)
 		})
 	}
@@ -327,8 +334,8 @@ func TestPlanScorecardAccess(t *testing.T) {
 			_, err := svc.Create(scopesCtx(t, auditv1.PlanService_CreatePlan_FullMethodName, tt.super, scopes...), validPlan())
 			check(err)
 
-			m.EXPECT().Patch(gomock.Any(), testDomain, int64(4), tt.wantRBAC, false, gomock.Any()).DoAndReturn(
-				func(_ context.Context, _, _ int64, _ *store.RBAC, _ bool, mutate func(*model.Plan) error) (*model.PlanView, error) {
+			m.EXPECT().Patch(gomock.Any(), testDomain, int64(4), tt.wantRBAC, gomock.Any()).DoAndReturn(
+				func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 					next := storedPlan().Clone()
 
 					return &model.PlanView{Plan: next}, mutate(&next)
@@ -337,11 +344,11 @@ func TestPlanScorecardAccess(t *testing.T) {
 
 			ctx := scopesCtx(t, auditv1.PlanService_UpdatePlan_FullMethodName, tt.super, scopes...)
 
-			_, err = svc.Update(ctx, &model.Plan{ID: 4, ScorecardID: 6}, []string{model.PlanMaskScorecard}, false)
+			_, err = svc.Update(ctx, &model.Plan{ID: 4, ScorecardID: 6}, []string{model.PlanMaskScorecard})
 			check(err)
 
 			_, err = svc.Update(ctx, &model.Plan{ID: 4, ScorecardID: storedPlan().ScorecardID, Name: "Renamed"},
-				[]string{model.PlanMaskScorecard, model.PlanMaskName}, false)
+				[]string{model.PlanMaskScorecard, model.PlanMaskName})
 			require.NoError(t, err, "the same scorecard needs no access")
 		})
 	}

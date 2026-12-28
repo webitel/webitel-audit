@@ -167,9 +167,9 @@ func (s *PlanStore) List(ctx context.Context, domainID int64, params *model.Plan
 }
 
 // Patch locks the plan, lets mutate change it and saves the result; mutate sees the plan as stored.
-// TODO(DT-103): removePending is ignored until evaluations are linked to plans.
+// A change of Enabled is not saved, see SetEnabled.
 func (s *PlanStore) Patch(
-	ctx context.Context, domainID, id int64, rbac *store.RBAC, _ bool, mutate func(p *model.Plan) error,
+	ctx context.Context, domainID, id int64, rbac *store.RBAC, mutate func(p *model.Plan) error,
 ) (*model.PlanView, error) {
 	var out *model.PlanView
 
@@ -202,9 +202,58 @@ func (s *PlanStore) Patch(
 	return out, nil
 }
 
-// savePlan writes in over the locked plan in.ID and reads it back. The scorecard must support the types and be enabled
-// only for an enabled plan and only for what changed, so a plan can always be disabled; it is read under rbac only when
-// it is another one. Evaluators are written only when they differ from before.
+// SetEnabled locks the plan and switches it. Only a switch to On is checked: the scorecard must be enabled and support
+// the plan types, and one evaluator must be active.
+// TODO(DT-103): removePending is ignored until evaluations are linked to plans.
+func (s *PlanStore) SetEnabled(
+	ctx context.Context, domainID, id, userID int64, enabled, _ bool,
+) (*model.PlanView, error) {
+	var out *model.PlanView
+
+	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
+		if err := lockPlan(ctx, tx, domainID, id); err != nil {
+			return err
+		}
+
+		current, err := readPlan(ctx, tx, domainID, id, []string{"enabled", "types", "scorecard"})
+		if err != nil {
+			return err
+		}
+
+		if enabled && !current.Enabled {
+			if err := checkPlanScorecard(ctx, tx, domainID, &current.Plan, nil, true, true); err != nil {
+				return err
+			}
+
+			if err := checkActiveEvaluators(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+
+		_, err = tx.Exec(ctx, `UPDATE audit.plan
+			SET enabled = $3,
+			    enabled_at = CASE WHEN NOT enabled AND $3 THEN now() ELSE enabled_at END,
+				updated_at = now(),
+				updated_by = $4
+			WHERE id = $1 AND domain_id = $2`, id, domainID, enabled, nullIfZero(userID))
+		if err != nil {
+			return parsePlanError(err)
+		}
+
+		out, err = readPlan(ctx, tx, domainID, id, planFields)
+
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return out, nil
+}
+
+// savePlan writes in over the locked plan in.ID and reads it back. A change of the scorecard or the types is checked
+// against the scorecard only while the plan is enabled; the scorecard is read under rbac only when it is another one.
+// Evaluators are written only when they differ from before.
 func savePlan(
 	ctx context.Context, tx querier, domainID int64, before, in *model.Plan, rbac *store.RBAC,
 ) (*model.PlanView, error) {
@@ -213,9 +262,8 @@ func savePlan(
 		rbac = nil
 	}
 
-	typesChanged := !slices.Equal(before.Types, in.Types)
-	checkEnabled := in.Enabled && (scorecardChanged || !before.Enabled)
-	checkTypes := checkEnabled || in.Enabled && typesChanged
+	checkEnabled := before.Enabled && scorecardChanged
+	checkTypes := checkEnabled || before.Enabled && !slices.Equal(before.Types, in.Types)
 
 	if scorecardChanged || checkTypes {
 		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, checkTypes, checkEnabled); err != nil {
@@ -233,8 +281,6 @@ func savePlan(
 		Set("description", nullIfZero(in.Description)).
 		Set("types", in.Types).
 		Set("priority", in.Priority).
-		Set("enabled_at", squirrel.Expr("CASE WHEN NOT enabled AND ?::boolean THEN now() ELSE enabled_at END", in.Enabled)).
-		Set("enabled", in.Enabled).
 		Set("conditions", string(conditions)).
 		Set("volume", in.VolumePercent).
 		Set("due_in", in.DueIn).
@@ -255,12 +301,6 @@ func savePlan(
 
 	if !sameIDs(before.EvaluatorUserIDs, in.EvaluatorUserIDs) || !sameIDs(before.EvaluatorTeamIDs, in.EvaluatorTeamIDs) {
 		if err := replaceEvaluators(ctx, tx, domainID, in.ID, in.EvaluatorUserIDs, in.EvaluatorTeamIDs); err != nil {
-			return nil, err
-		}
-	}
-
-	if in.Enabled && !before.Enabled {
-		if err := checkActiveEvaluators(ctx, tx, in.ID); err != nil {
 			return nil, err
 		}
 	}

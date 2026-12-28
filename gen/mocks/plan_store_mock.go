@@ -103,16 +103,31 @@ func (mr *MockPlanStoreMockRecorder) List(ctx, domainID, params any) *gomock.Cal
 }
 
 // Patch mocks base method.
-func (m *MockPlanStore) Patch(ctx context.Context, domainID, id int64, rbac *store.RBAC, removePending bool, mutate func(*model.Plan) error) (*model.PlanView, error) {
+func (m *MockPlanStore) Patch(ctx context.Context, domainID, id int64, rbac *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, rbac, removePending, mutate)
+	ret := m.ctrl.Call(m, "Patch", ctx, domainID, id, rbac, mutate)
 	ret0, _ := ret[0].(*model.PlanView)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // Patch indicates an expected call of Patch.
-func (mr *MockPlanStoreMockRecorder) Patch(ctx, domainID, id, rbac, removePending, mutate any) *gomock.Call {
+func (mr *MockPlanStoreMockRecorder) Patch(ctx, domainID, id, rbac, mutate any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Patch", reflect.TypeOf((*MockPlanStore)(nil).Patch), ctx, domainID, id, rbac, removePending, mutate)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Patch", reflect.TypeOf((*MockPlanStore)(nil).Patch), ctx, domainID, id, rbac, mutate)
+}
+
+// SetEnabled mocks base method.
+func (m *MockPlanStore) SetEnabled(ctx context.Context, domainID, id, userID int64, enabled, removePending bool) (*model.PlanView, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SetEnabled", ctx, domainID, id, userID, enabled, removePending)
+	ret0, _ := ret[0].(*model.PlanView)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// SetEnabled indicates an expected call of SetEnabled.
+func (mr *MockPlanStoreMockRecorder) SetEnabled(ctx, domainID, id, userID, enabled, removePending any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetEnabled", reflect.TypeOf((*MockPlanStore)(nil).SetEnabled), ctx, domainID, id, userID, enabled, removePending)
 }

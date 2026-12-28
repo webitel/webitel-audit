@@ -141,6 +141,17 @@ var WebitelAPI = WebitelServicesInfo{
 					},
 				},
 			},
+			"SetPlanEnabled": WebitelMethod{
+				Access: 2,
+				Input:  "SetPlanEnabledRequest",
+				Output: "SetPlanEnabledResponse",
+				HttpBindings: []*HttpBinding{
+					{
+						Path:   "/v1/audit/plans/{id}/enabled",
+						Method: "PATCH",
+					},
+				},
+			},
 			"DeletePlan": WebitelMethod{
 				Access: 3,
 				Input:  "DeletePlanRequest",

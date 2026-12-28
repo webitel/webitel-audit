@@ -140,10 +140,9 @@ func TestPlanScorecardRBAC(t *testing.T) {
 	plan, err := s.Create(ctx, f.dc, samplePlan(f, visible, "On visible"), rbac)
 	require.NoError(t, err)
 
-	setScorecard := func(planID int64, sc *model.ScorecardView, enabled bool) error {
-		_, err := s.Patch(ctx, f.dc, planID, rbac, false, func(p *model.Plan) error {
+	setScorecard := func(planID int64, sc *model.ScorecardView) error {
+		_, err := s.Patch(ctx, f.dc, planID, rbac, func(p *model.Plan) error {
 			p.ScorecardID = sc.ID
-			p.Enabled = enabled
 
 			return nil
 		})
@@ -151,12 +150,13 @@ func TestPlanScorecardRBAC(t *testing.T) {
 		return err
 	}
 
-	requireCode(t, setScorecard(plan.ID, hidden, false), "audit.plan.scorecard_unknown", codes.InvalidArgument)
+	requireCode(t, setScorecard(plan.ID, hidden), "audit.plan.scorecard_unknown", codes.InvalidArgument)
 
 	onHidden := createPlan(t, samplePlan(f, hidden, "Made by another user"), f.dc)
-	require.NoError(t, setScorecard(onHidden.ID, hidden, true), "a plan keeps its scorecard without access to it")
-	require.NoError(t, setScorecard(onHidden.ID, visible, true))
-	requireCode(t, setScorecard(onHidden.ID, hidden, true), "audit.plan.scorecard_unknown", codes.InvalidArgument)
+	require.NoError(t, setEnabled(f.dc, onHidden.ID, true), "enabling needs no access to the scorecard")
+	require.NoError(t, setScorecard(onHidden.ID, hidden), "a plan keeps its scorecard without access to it")
+	require.NoError(t, setScorecard(onHidden.ID, visible))
+	requireCode(t, setScorecard(onHidden.ID, hidden), "audit.plan.scorecard_unknown", codes.InvalidArgument)
 }
 
 func TestPlanUnknownEvaluators(t *testing.T) {
@@ -199,6 +199,8 @@ func TestPlanDomainIsolation(t *testing.T) {
 
 	_, err = patchPlan(g.dc, out.ID, &model.Plan{Name: "Hijack"}, model.PlanMaskName)
 	requireCode(t, err, "audit.plan.not_found", codes.NotFound)
+
+	requireCode(t, setEnabled(g.dc, out.ID, true), "audit.plan.not_found", codes.NotFound)
 
 	err = s.Delete(ctx, g.dc, out.ID)
 	requireCode(t, err, "audit.plan.not_found", codes.NotFound)
@@ -253,34 +255,43 @@ func TestPlanPatchFields(t *testing.T) {
 	assert.Equal(t, 1, countPlanRows(t, "audit.plan_evaluator_team", out.ID))
 }
 
-func TestPlanPatchOnlyEnabled(t *testing.T) {
+func TestPlanSetEnabled(t *testing.T) {
 	f := newFixture(t)
 	out := createPlan(t, samplePlan(f, create(t, f, "Form"), "Toggle"), f.dc)
 
-	on, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
+	s := newPlanStore()
+	ctx := context.Background()
+
+	on, err := s.SetEnabled(ctx, f.dc, out.ID, f.other, true, false)
 	require.NoError(t, err)
 	assert.True(t, on.Enabled)
 	require.NotNil(t, on.EnabledAt)
+	assert.Equal(t, f.other, on.UpdatedBy)
 
 	// Everything except the switch and the update stamp stays.
 	want := out.Clone()
 	want.Enabled, want.EnabledAt, want.UpdatedAt, want.UpdatedBy = true, on.EnabledAt, on.UpdatedAt, on.UpdatedBy
 	assert.Equal(t, want, on.Plan)
 
-	off, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
+	off, err := s.SetEnabled(ctx, f.dc, out.ID, f.other, false, false)
 	require.NoError(t, err)
 	assert.False(t, off.Enabled)
 	assert.Equal(t, on.EnabledAt, off.EnabledAt, "enabled_at is the last switch to On")
 
 	time.Sleep(10 * time.Millisecond)
 
-	again, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
+	again, err := s.SetEnabled(ctx, f.dc, out.ID, f.other, true, false)
 	require.NoError(t, err)
 	assert.True(t, again.EnabledAt.After(*on.EnabledAt))
 
-	stay, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true, Name: "Renamed"}, model.PlanMaskEnabled, model.PlanMaskName)
+	stay, err := s.SetEnabled(ctx, f.dc, out.ID, f.other, true, false)
 	require.NoError(t, err)
 	assert.Equal(t, again.EnabledAt, stay.EnabledAt, "an enabled plan keeps enabled_at")
+
+	renamed, err := patchPlan(f.dc, out.ID, &model.Plan{Name: "Renamed"}, model.PlanMaskName)
+	require.NoError(t, err)
+	assert.True(t, renamed.Enabled)
+	assert.Equal(t, again.EnabledAt, renamed.EnabledAt)
 }
 
 func TestPlanEnableNeedsActiveEvaluator(t *testing.T) {
@@ -288,11 +299,7 @@ func TestPlanEnableNeedsActiveEvaluator(t *testing.T) {
 	in := samplePlan(f, create(t, f, "Form"), "Evaluators gone")
 	in.EvaluatorTeamIDs = nil
 	out := createPlan(t, in, f.dc)
-	enable := func() error {
-		_, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
-
-		return err
-	}
+	enable := func() error { return setEnabled(f.dc, out.ID, true) }
 
 	exec(t, `UPDATE directory.wbt_user SET deleted_at = now() WHERE id = ANY($1)`, []int64{f.owner, f.other})
 	requireCode(t, enable(), "audit.plan.no_active_evaluators", codes.FailedPrecondition)
@@ -310,8 +317,7 @@ func TestPlanEnableNeedsActiveEvaluator(t *testing.T) {
 	_, err = patchPlan(f.dc, out.ID, &model.Plan{Priority: 9}, model.PlanMaskPriority)
 	require.NoError(t, err)
 
-	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, out.ID, false))
 }
 
 func TestPlanChangeEvaluatorsAfterUserDeleted(t *testing.T) {
@@ -348,11 +354,9 @@ func TestPlanWithoutEvaluatorRows(t *testing.T) {
 	_, err := patchPlan(f.dc, out.ID, &model.Plan{Priority: 9}, model.PlanMaskPriority)
 	require.NoError(t, err)
 
-	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, out.ID, false))
 
-	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
-	requireCode(t, err, "audit.plan.no_active_evaluators", codes.FailedPrecondition)
+	requireCode(t, setEnabled(f.dc, out.ID, true), "audit.plan.no_active_evaluators", codes.FailedPrecondition)
 }
 
 func TestPlanEnableWithTeamOnly(t *testing.T) {
@@ -361,8 +365,7 @@ func TestPlanEnableWithTeamOnly(t *testing.T) {
 	in.EvaluatorUserIDs = nil
 	out := createPlan(t, in, f.dc)
 
-	_, err := patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, out.ID, true))
 }
 
 func TestPlanPatchScorecardChecks(t *testing.T) {
@@ -381,11 +384,9 @@ func TestPlanPatchScorecardChecks(t *testing.T) {
 	_, err = patchPlan(f.dc, out.ID, &model.Plan{Priority: 3}, model.PlanMaskPriority)
 	require.NoError(t, err)
 
-	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, out.ID, false))
 
-	_, err = patchPlan(f.dc, out.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
-	requireCode(t, err, "audit.plan.scorecard_disabled", codes.FailedPrecondition)
+	requireCode(t, setEnabled(f.dc, out.ID, true), "audit.plan.scorecard_disabled", codes.FailedPrecondition)
 
 	g := newFixture(t)
 	_, err = patchPlan(f.dc, out.ID, &model.Plan{ScorecardID: create(t, g, "Foreign").ID}, model.PlanMaskScorecard)
@@ -413,15 +414,15 @@ func TestPlanTypesCheckedOnlyWhenEnabled(t *testing.T) {
 
 	require.NoError(t, patch(&model.Plan{Types: []model.InteractionType{model.InteractionTypeEmail}}, model.PlanMaskTypes))
 	require.NoError(t, patch(&model.Plan{ScorecardID: otherCalls.ID}, model.PlanMaskScorecard))
-	requireCode(t, patch(&model.Plan{Enabled: true}, model.PlanMaskEnabled), unsupported, codes.InvalidArgument)
+	requireCode(t, setEnabled(f.dc, plan.ID, true), unsupported, codes.InvalidArgument)
 
-	require.NoError(t, patch(&model.Plan{Enabled: true, Types: []model.InteractionType{model.InteractionTypeCall}},
-		model.PlanMaskEnabled, model.PlanMaskTypes))
+	require.NoError(t, patch(&model.Plan{Types: []model.InteractionType{model.InteractionTypeCall}}, model.PlanMaskTypes))
+	require.NoError(t, setEnabled(f.dc, plan.ID, true))
 	requireCode(t, patch(&model.Plan{ScorecardID: chats.ID}, model.PlanMaskScorecard), unsupported, codes.InvalidArgument)
 	require.NoError(t, patch(&model.Plan{ScorecardID: chats.ID, Types: []model.InteractionType{model.InteractionTypeChat}},
 		model.PlanMaskScorecard, model.PlanMaskTypes))
-	require.NoError(t, patch(&model.Plan{Types: []model.InteractionType{model.InteractionTypeCall}},
-		model.PlanMaskTypes, model.PlanMaskEnabled))
+	require.NoError(t, setEnabled(f.dc, plan.ID, false))
+	require.NoError(t, patch(&model.Plan{Types: []model.InteractionType{model.InteractionTypeCall}}, model.PlanMaskTypes))
 }
 
 func TestPlanPatchErrorRollsBack(t *testing.T) {
@@ -671,8 +672,7 @@ func TestScorecardDisableBlockedByEnabledPlan(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = patchPlan(f.dc, plan.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, plan.ID, false))
 
 	got, err = disableScorecard(f.dc, sc.ID)
 	require.NoError(t, err, "a disabled plan does not hold its scorecard")
@@ -723,12 +723,10 @@ func TestScorecardTypesBlockedByEnabledPlan(t *testing.T) {
 	requireCode(t, setTypes(chat), used, codes.FailedPrecondition)
 	require.NoError(t, setTypes(call, chat, email), "types can be added")
 
-	_, err := patchPlan(f.dc, chatPlan.ID, &model.Plan{Enabled: false}, model.PlanMaskEnabled)
-	require.NoError(t, err)
+	require.NoError(t, setEnabled(f.dc, chatPlan.ID, false))
 	require.NoError(t, setTypes(call), "a disabled plan does not hold the types")
 
-	_, err = patchPlan(f.dc, chatPlan.ID, &model.Plan{Enabled: true}, model.PlanMaskEnabled)
-	requireCode(t, err, "audit.plan.scorecard_types_unsupported", codes.InvalidArgument)
+	requireCode(t, setEnabled(f.dc, chatPlan.ID, true), "audit.plan.scorecard_types_unsupported", codes.InvalidArgument)
 }
 
 func TestScorecardDeleteWithoutPlan(t *testing.T) {
@@ -773,7 +771,7 @@ func TestScorecardDisableWaitsForPlanEnable(t *testing.T) {
 	requireCode(t, <-done, "audit.scorecard.used_by_enabled_plan", codes.FailedPrecondition)
 }
 
-func TestPlanPatchDoesNotDeadlockScorecardDelete(t *testing.T) {
+func TestPlanEnableDoesNotDeadlockScorecardDelete(t *testing.T) {
 	f := newFixture(t)
 	sc := create(t, f, "Form")
 	plan := createPlan(t, samplePlan(f, sc, "Racing"), f.dc)
@@ -793,9 +791,7 @@ func TestPlanPatchDoesNotDeadlockScorecardDelete(t *testing.T) {
 	done := make(chan error, 1)
 
 	go func() {
-		_, err := patchPlan(f.dc, plan.ID, &model.Plan{Name: "Renamed", Enabled: true},
-			model.PlanMaskName, model.PlanMaskEnabled)
-		done <- err
+		done <- setEnabled(f.dc, plan.ID, true)
 	}()
 
 	require.True(t, waitForLockWaiters(t, 1, "FOR SHARE"))
@@ -835,12 +831,18 @@ func createPlan(t *testing.T, in *model.Plan, dc int64) *model.PlanView {
 
 // patchPlan applies the mask fields of in, as UpdatePlan does.
 func patchPlan(dc, id int64, in *model.Plan, mask ...string) (*model.PlanView, error) {
-	return newPlanStore().Patch(context.Background(), dc, id, nil, false, func(p *model.Plan) error {
+	return newPlanStore().Patch(context.Background(), dc, id, nil, func(p *model.Plan) error {
 		p.Merge(in, mask)
 		p.UpdatedBy = in.UpdatedBy
 
 		return p.Validate()
 	})
+}
+
+func setEnabled(dc, id int64, enabled bool) error {
+	_, err := newPlanStore().SetEnabled(context.Background(), dc, id, 0, enabled, false)
+
+	return err
 }
 
 func searchPlanNames(t *testing.T, dc int64, p model.PlanSearch) []string {

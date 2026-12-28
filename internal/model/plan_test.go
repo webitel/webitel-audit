@@ -173,7 +173,7 @@ func TestPlanMerge(t *testing.T) {
 	in := &Plan{
 		Name:                "New name",
 		Description:         "New description",
-		Enabled:             true,
+		Enabled:             true, // never merged
 		Types:               []InteractionType{InteractionTypeChat},
 		Priority:            7,
 		Conditions:          []Condition{{Column: "team", Value: json.RawMessage(`[3]`)}},
@@ -193,17 +193,17 @@ func TestPlanMerge(t *testing.T) {
 		p.Merge(in, PlanMaskAll)
 
 		want := *in
-		want.ID, want.DomainID, want.CreatedBy = 5, 1, 42
+		want.ID, want.DomainID, want.CreatedBy, want.Enabled = 5, 1, 42, false
 		assert.Equal(t, want, *p)
 	})
 
-	t.Run("only enabled", func(t *testing.T) {
+	t.Run("only name", func(t *testing.T) {
 		p := validPlan()
 		before := p.Clone()
 
-		p.Merge(in, []string{PlanMaskEnabled})
+		p.Merge(in, []string{PlanMaskName})
 
-		before.Enabled = true
+		before.Name = "New name"
 		assert.Equal(t, before, *p)
 	})
 
@@ -228,7 +228,7 @@ func TestPlanMerge(t *testing.T) {
 		p := validPlan()
 		before := p.Clone()
 
-		p.Merge(in, []string{"items", "teams", "unknown"})
+		p.Merge(in, []string{"enabled", "items", "teams", "unknown"})
 		p.Merge(in, nil)
 
 		assert.Equal(t, before, *p)

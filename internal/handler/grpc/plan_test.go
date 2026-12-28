@@ -157,11 +157,11 @@ func TestPlanUpdateMask(t *testing.T) {
 		{
 			name: "every_field_once",
 			paths: []string{
-				"name", "description", "enabled", "types", "priority", "conditions", "volume_percent", "dueInSec",
+				"name", "description", "types", "priority", "conditions", "volume_percent", "dueInSec",
 				"scorecard", "allow_other_scorecard", "transcribe", "evaluators", "name",
 			},
 			want: []string{
-				model.PlanMaskName, model.PlanMaskDescription, model.PlanMaskEnabled, model.PlanMaskTypes, model.PlanMaskPriority,
+				model.PlanMaskName, model.PlanMaskDescription, model.PlanMaskTypes, model.PlanMaskPriority,
 				model.PlanMaskConditions, model.PlanMaskVolumePercent, model.PlanMaskDueInSec, model.PlanMaskScorecard,
 				model.PlanMaskAllowOtherScorecard, model.PlanMaskTranscribe, model.PlanMaskEvaluators,
 			},
@@ -210,8 +210,8 @@ func TestUpdatePlanPassesIDAndMask(t *testing.T) {
 	ctx := planSessionCtx()
 	was := fullPlanView()
 
-	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Nil(), true, gomock.Any()).DoAndReturn(
-		func(_ context.Context, _, _ int64, _ *store.RBAC, _ bool, mutate func(*model.Plan) error) (*model.PlanView, error) {
+	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Nil(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
 			next := was.Clone()
 			if err := mutate(&next); err != nil {
 				return nil, err
@@ -223,13 +223,29 @@ func TestUpdatePlanPassesIDAndMask(t *testing.T) {
 
 	got, err := srv.UpdatePlan(ctx, &auditv1.UpdatePlanRequest{
 		Id:        4,
-		Plan:      &auditv1.Plan{Name: "Renamed", Enabled: false, VolumePercent: 0},
-		XJsonMask: []string{"name", "enabled"}, RemovePending: true,
+		Plan:      &auditv1.Plan{Name: "Renamed", Priority: 8, VolumePercent: 0},
+		XJsonMask: []string{"name", "priority"},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.GetPlan().GetName())
-	assert.False(t, got.GetPlan().GetEnabled())
+	assert.Equal(t, int32(8), got.GetPlan().GetPriority())
+	assert.True(t, got.GetPlan().GetEnabled())
 	assert.Equal(t, int32(30), got.GetPlan().GetVolumePercent(), "volume_percent is not in the mask")
+}
+
+func TestSetPlanEnabledPassesRequest(t *testing.T) {
+	srv, m := newPlanServer(t)
+	ctx := planSessionCtx()
+
+	m.EXPECT().SetEnabled(ctx, int64(1), int64(4), int64(2), false, true).Return(fullPlanView(), nil)
+	m.EXPECT().SetEnabled(ctx, int64(1), int64(4), int64(2), true, false).Return(fullPlanView(), nil)
+
+	_, err := srv.SetPlanEnabled(ctx, &auditv1.SetPlanEnabledRequest{Id: 4, Enabled: new(false), RemovePending: true})
+	require.NoError(t, err)
+
+	got, err := srv.SetPlanEnabled(ctx, &auditv1.SetPlanEnabledRequest{Id: 4, Enabled: new(true)})
+	require.NoError(t, err)
+	assert.Equal(t, "Quality plan", got.GetPlan().GetName())
 }
 
 func TestCreatePlanMapsRequest(t *testing.T) {
@@ -376,8 +392,24 @@ func TestPlanRequestRules(t *testing.T) {
 			wantErr: "audit.plan.due_in_whole_hours",
 		},
 		{
-			name: "update_only_enabled",
-			req:  &auditv1.UpdatePlanRequest{Id: 1, Plan: &auditv1.Plan{Enabled: true}, XJsonMask: []string{"enabled"}},
+			name: "update_one_field",
+			req:  &auditv1.UpdatePlanRequest{Id: 1, Plan: &auditv1.Plan{Priority: 2}, XJsonMask: []string{"priority"}},
+		},
+		{
+			name:    "update_enabled",
+			req:     &auditv1.UpdatePlanRequest{Id: 1, Plan: &auditv1.Plan{Enabled: true}, XJsonMask: []string{"name", "enabled"}},
+			wantErr: "audit.plan.enabled_not_updatable",
+		},
+		{name: "enable", req: &auditv1.SetPlanEnabledRequest{Id: 1, Enabled: new(true)}},
+		{name: "disable", req: &auditv1.SetPlanEnabledRequest{Id: 1, Enabled: new(false)}},
+		{name: "disable_remove_pending", req: &auditv1.SetPlanEnabledRequest{Id: 1, Enabled: new(false), RemovePending: true}},
+		{
+			name: "enable_remove_pending", req: &auditv1.SetPlanEnabledRequest{Id: 1, Enabled: new(true), RemovePending: true},
+			wantErr: "audit.plan.remove_pending_enabled",
+		},
+		{
+			name: "remove_pending_without_enabled", req: &auditv1.SetPlanEnabledRequest{Id: 1, RemovePending: true},
+			wantErr: "required",
 		},
 	}
 	for _, tt := range tests {

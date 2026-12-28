@@ -25,7 +25,6 @@ var ErrPlanScorecardUnknown = errors.InvalidArgument("scorecard is unknown in th
 const (
 	PlanMaskName                = "name"
 	PlanMaskDescription         = "description"
-	PlanMaskEnabled             = "enabled"
 	PlanMaskTypes               = "types"
 	PlanMaskPriority            = "priority"
 	PlanMaskConditions          = "conditions"
@@ -38,7 +37,7 @@ const (
 )
 
 var PlanMaskAll = []string{
-	PlanMaskName, PlanMaskDescription, PlanMaskEnabled, PlanMaskTypes, PlanMaskPriority, PlanMaskConditions,
+	PlanMaskName, PlanMaskDescription, PlanMaskTypes, PlanMaskPriority, PlanMaskConditions,
 	PlanMaskVolumePercent, PlanMaskDueInSec, PlanMaskScorecard, PlanMaskAllowOtherScorecard, PlanMaskTranscribe, PlanMaskEvaluators,
 }
 
@@ -131,7 +130,7 @@ func (p *Plan) Clone() Plan {
 	return out
 }
 
-// Merge copies the mask fields of in to p; unknown names are skipped. EnabledAt is set by the store.
+// Merge copies the mask fields of in to p; unknown names are skipped. Enabled is skipped as not updatebale.
 func (p *Plan) Merge(in *Plan, mask []string) {
 	for _, name := range mask {
 		switch name {
@@ -139,8 +138,6 @@ func (p *Plan) Merge(in *Plan, mask []string) {
 			p.Name = in.Name
 		case PlanMaskDescription:
 			p.Description = in.Description
-		case PlanMaskEnabled:
-			p.Enabled = in.Enabled
 		case PlanMaskTypes:
 			p.Types = in.Types
 		case PlanMaskPriority:

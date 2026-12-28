@@ -65,11 +65,8 @@ func (s *PlanService) List(ctx context.Context, params *model.PlanSearch) ([]*mo
 }
 
 // Update applies the mask fields of in to the current plan in.ID under one row lock. It refuses to clear the
-// evaluators, but a plan that lost them all because they were deleted can still be edited and disabled.
-// removePending also deletes the pending evaluations of the plan.
-func (s *PlanService) Update(
-	ctx context.Context, in *model.Plan, mask []string, removePending bool,
-) (*model.PlanView, error) {
+// evaluators, but a plan that lost them all because they were deleted can still be edited.
+func (s *PlanService) Update(ctx context.Context, in *model.Plan, mask []string) (*model.PlanView, error) {
 	sess, err := session(ctx)
 	if err != nil {
 		return nil, err
@@ -77,7 +74,7 @@ func (s *PlanService) Update(
 
 	rbac, accessErr := scorecardReadAccess(sess)
 
-	return s.store.Patch(ctx, sess.DomainID, in.ID, rbac, removePending, func(next *model.Plan) error {
+	return s.store.Patch(ctx, sess.DomainID, in.ID, rbac, func(next *model.Plan) error {
 		hadEvaluators := next.CheckEvaluators() == nil
 		scorecardID := next.ScorecardID
 
@@ -100,6 +97,16 @@ func (s *PlanService) Update(
 
 		return nil
 	})
+}
+
+// SetEnabled is the only way to enable or disable an existing plan. removePending also deletes its pending evaluations.
+func (s *PlanService) SetEnabled(ctx context.Context, id int64, enabled, removePending bool) (*model.PlanView, error) {
+	sess, err := session(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return s.store.SetEnabled(ctx, sess.DomainID, id, sess.UserID, enabled, removePending)
 }
 
 func (s *PlanService) Delete(ctx context.Context, id int64) error {

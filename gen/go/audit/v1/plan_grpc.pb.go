@@ -19,11 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PlanService_CreatePlan_FullMethodName = "/webitel.audit.v1.PlanService/CreatePlan"
-	PlanService_ListPlans_FullMethodName  = "/webitel.audit.v1.PlanService/ListPlans"
-	PlanService_GetPlan_FullMethodName    = "/webitel.audit.v1.PlanService/GetPlan"
-	PlanService_UpdatePlan_FullMethodName = "/webitel.audit.v1.PlanService/UpdatePlan"
-	PlanService_DeletePlan_FullMethodName = "/webitel.audit.v1.PlanService/DeletePlan"
+	PlanService_CreatePlan_FullMethodName     = "/webitel.audit.v1.PlanService/CreatePlan"
+	PlanService_ListPlans_FullMethodName      = "/webitel.audit.v1.PlanService/ListPlans"
+	PlanService_GetPlan_FullMethodName        = "/webitel.audit.v1.PlanService/GetPlan"
+	PlanService_UpdatePlan_FullMethodName     = "/webitel.audit.v1.PlanService/UpdatePlan"
+	PlanService_SetPlanEnabled_FullMethodName = "/webitel.audit.v1.PlanService/SetPlanEnabled"
+	PlanService_DeletePlan_FullMethodName     = "/webitel.audit.v1.PlanService/DeletePlan"
 )
 
 // PlanServiceClient is the client API for PlanService service.
@@ -35,8 +36,10 @@ type PlanServiceClient interface {
 	CreatePlan(ctx context.Context, in *CreatePlanRequest, opts ...grpc.CallOption) (*CreatePlanResponse, error)
 	ListPlans(ctx context.Context, in *ListPlansRequest, opts ...grpc.CallOption) (*ListPlansResponse, error)
 	GetPlan(ctx context.Context, in *GetPlanRequest, opts ...grpc.CallOption) (*GetPlanResponse, error)
-	// UpdatePlan changes the fields listed in x_json_mask.
+	// UpdatePlan changes the fields listed in x_json_mask. It never enables or disables the plan, see SetPlanEnabled.
 	UpdatePlan(ctx context.Context, in *UpdatePlanRequest, opts ...grpc.CallOption) (*UpdatePlanResponse, error)
+	// SetPlanEnabled enables or disables the plan; it is the only way to switch an existing plan.
+	SetPlanEnabled(ctx context.Context, in *SetPlanEnabledRequest, opts ...grpc.CallOption) (*SetPlanEnabledResponse, error)
 	// DeletePlan deletes the plan and its pending evaluations permanently. A plan with completed evaluations cannot be
 	// deleted, only disabled.
 	DeletePlan(ctx context.Context, in *DeletePlanRequest, opts ...grpc.CallOption) (*DeletePlanResponse, error)
@@ -90,6 +93,16 @@ func (c *planServiceClient) UpdatePlan(ctx context.Context, in *UpdatePlanReques
 	return out, nil
 }
 
+func (c *planServiceClient) SetPlanEnabled(ctx context.Context, in *SetPlanEnabledRequest, opts ...grpc.CallOption) (*SetPlanEnabledResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetPlanEnabledResponse)
+	err := c.cc.Invoke(ctx, PlanService_SetPlanEnabled_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *planServiceClient) DeletePlan(ctx context.Context, in *DeletePlanRequest, opts ...grpc.CallOption) (*DeletePlanResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeletePlanResponse)
@@ -109,8 +122,10 @@ type PlanServiceServer interface {
 	CreatePlan(context.Context, *CreatePlanRequest) (*CreatePlanResponse, error)
 	ListPlans(context.Context, *ListPlansRequest) (*ListPlansResponse, error)
 	GetPlan(context.Context, *GetPlanRequest) (*GetPlanResponse, error)
-	// UpdatePlan changes the fields listed in x_json_mask.
+	// UpdatePlan changes the fields listed in x_json_mask. It never enables or disables the plan, see SetPlanEnabled.
 	UpdatePlan(context.Context, *UpdatePlanRequest) (*UpdatePlanResponse, error)
+	// SetPlanEnabled enables or disables the plan; it is the only way to switch an existing plan.
+	SetPlanEnabled(context.Context, *SetPlanEnabledRequest) (*SetPlanEnabledResponse, error)
 	// DeletePlan deletes the plan and its pending evaluations permanently. A plan with completed evaluations cannot be
 	// deleted, only disabled.
 	DeletePlan(context.Context, *DeletePlanRequest) (*DeletePlanResponse, error)
@@ -135,6 +150,9 @@ func (UnimplementedPlanServiceServer) GetPlan(context.Context, *GetPlanRequest) 
 }
 func (UnimplementedPlanServiceServer) UpdatePlan(context.Context, *UpdatePlanRequest) (*UpdatePlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdatePlan not implemented")
+}
+func (UnimplementedPlanServiceServer) SetPlanEnabled(context.Context, *SetPlanEnabledRequest) (*SetPlanEnabledResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetPlanEnabled not implemented")
 }
 func (UnimplementedPlanServiceServer) DeletePlan(context.Context, *DeletePlanRequest) (*DeletePlanResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeletePlan not implemented")
@@ -232,6 +250,24 @@ func _PlanService_UpdatePlan_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PlanService_SetPlanEnabled_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetPlanEnabledRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PlanServiceServer).SetPlanEnabled(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PlanService_SetPlanEnabled_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PlanServiceServer).SetPlanEnabled(ctx, req.(*SetPlanEnabledRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PlanService_DeletePlan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeletePlanRequest)
 	if err := dec(in); err != nil {
@@ -272,6 +308,10 @@ var PlanService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdatePlan",
 			Handler:    _PlanService_UpdatePlan_Handler,
+		},
+		{
+			MethodName: "SetPlanEnabled",
+			Handler:    _PlanService_SetPlanEnabled_Handler,
 		},
 		{
 			MethodName: "DeletePlan",

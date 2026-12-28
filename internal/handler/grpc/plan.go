@@ -22,7 +22,6 @@ import (
 var planUpdateMask = map[protoreflect.Name]string{
 	"name":                  model.PlanMaskName,
 	"description":           model.PlanMaskDescription,
-	"enabled":               model.PlanMaskEnabled,
 	"types":                 model.PlanMaskTypes,
 	"priority":              model.PlanMaskPriority,
 	"conditions":            model.PlanMaskConditions,
@@ -122,7 +121,7 @@ func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequ
 
 	in.ID = req.GetId()
 
-	out, err := s.service.Update(ctx, in, mask, req.GetRemovePending())
+	out, err := s.service.Update(ctx, in, mask)
 	if err != nil {
 		return nil, err
 	}
@@ -133,6 +132,20 @@ func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequ
 	}
 
 	return &auditv1.UpdatePlanResponse{Plan: pb}, nil
+}
+
+func (s *PlanServer) SetPlanEnabled(ctx context.Context, req *auditv1.SetPlanEnabledRequest) (*auditv1.SetPlanEnabledResponse, error) {
+	out, err := s.service.SetEnabled(ctx, req.GetId(), req.GetEnabled(), req.GetRemovePending())
+	if err != nil {
+		return nil, err
+	}
+
+	pb, err := planToProto(out)
+	if err != nil {
+		return nil, err
+	}
+
+	return &auditv1.SetPlanEnabledResponse{Plan: pb}, nil
 }
 
 func (s *PlanServer) DeletePlan(ctx context.Context, req *auditv1.DeletePlanRequest) (*auditv1.DeletePlanResponse, error) {
