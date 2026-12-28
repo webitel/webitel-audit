@@ -10,6 +10,9 @@ import (
 	"github.com/webitel/webitel-audit/internal/store"
 )
 
+// scorecardClass is the object class of ScorecardService; ratings and plans check its read right too.
+const scorecardClass = "cc_audit_form"
+
 var errNoSession = errors.Unauthenticated("no session in the request", errors.WithID("audit.session.missing"))
 
 // ScorecardService applies the scorecard rules; the caller's domain and user always come from the session.
@@ -113,4 +116,19 @@ func rbac(ctx context.Context, sess *auth.Session) *store.RBAC {
 	}
 
 	return &store.RBAC{Roles: sess.ACLRoles()}
+}
+
+// scorecardReadAccess checks the read right on the scorecard class and returns the record filter to read one with, nil
+// when the session may read them all.
+func scorecardReadAccess(sess *auth.Session) (*store.RBAC, error) {
+	if !sess.CanAccess(scorecardClass, auth.ActionRead) {
+		return nil, errors.Wrap(auth.ErrPermission, errors.WithValue(auth.ValueClass, scorecardClass))
+	}
+
+	var rbac *store.RBAC
+	if sess.RequiresRBAC(scorecardClass, auth.ActionRead) {
+		rbac = &store.RBAC{Roles: sess.ACLRoles()}
+	}
+
+	return rbac, nil
 }

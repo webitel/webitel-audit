@@ -803,6 +803,82 @@ func TestPlanEnableDoesNotDeadlockScorecardDelete(t *testing.T) {
 	require.NoError(t, <-done)
 }
 
+// Saving the evaluators must not touch the row of a kept team, and must not hold the row of a removed user while it waits
+// for an added one: both deadlock with a delete of these users or teams.
+func TestPlanEvaluatorsDoNotDeadlockDeletes(t *testing.T) {
+	ctx := context.Background()
+
+	db, err := testPM.Primary()
+	require.NoError(t, err)
+
+	t.Run("kept team", func(t *testing.T) {
+		f := newFixture(t)
+		plan := createPlan(t, samplePlan(f, create(t, f, "Form"), "Racing"), f.dc)
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		_, err = tx.Exec(ctx, `SELECT 1 FROM call_center.cc_team WHERE id = $1 FOR UPDATE`, f.teamA)
+		require.NoError(t, err)
+
+		done := make(chan error, 1)
+
+		go func() {
+			_, err := patchPlan(f.dc, plan.ID, &model.Plan{EvaluatorTeamIDs: []int64{f.teamA, f.teamB}}, model.PlanMaskEvaluators)
+			done <- err
+		}()
+
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the save waits for the delete of a kept team")
+		}
+
+		_, err = tx.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		got, err := newPlanStore().Get(ctx, f.dc, plan.ID, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{f.teamB}, got.EvaluatorTeamIDs)
+	})
+
+	t.Run("removed and added users deleted together", func(t *testing.T) {
+		f := newFixture(t)
+		added := f.dc*1000 + 10
+		exec(t, `INSERT INTO directory.wbt_user (id, dc, name) VALUES ($1, $2, 'Added')`, added, f.dc)
+
+		plan := createPlan(t, samplePlan(f, create(t, f, "Form"), "Racing"), f.dc)
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		both := []int64{f.other, added}
+		_, err = tx.Exec(ctx, `SELECT 1 FROM directory.wbt_user WHERE id = ANY($1) FOR UPDATE`, both)
+		require.NoError(t, err)
+
+		done := make(chan error, 1)
+
+		go func() {
+			_, err := patchPlan(f.dc, plan.ID, &model.Plan{EvaluatorUserIDs: []int64{f.owner, added}}, model.PlanMaskEvaluators)
+			done <- err
+		}()
+
+		require.True(t, waitForLockWaiters(t, 1, "INSERT INTO audit.plan_evaluator_user"))
+
+		_, err = tx.Exec(ctx, `DELETE FROM directory.wbt_user WHERE id = ANY($1)`, both)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		requireCode(t, <-done, "audit.plan.evaluator_unknown", codes.InvalidArgument)
+	})
+}
+
 func newPlanStore() *PlanStore { return NewPlanStore(testPM) }
 
 // samplePlan is a valid disabled plan on sc: calls, one condition, both fixture users and teamA, due in 2 days.

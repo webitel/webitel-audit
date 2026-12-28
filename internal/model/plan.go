@@ -252,6 +252,15 @@ func (c *Condition) validate() error {
 	return nil
 }
 
+// RequiresScorecardCheck reports whether the change from before needs an enabled scorecard that supports the plan types:
+// the plan is enabled and the change touches its scorecard or types. A disabled plan is checked when it is enabled.
+func (p *Plan) RequiresScorecardCheck(before *Plan) bool {
+	if p == nil || before == nil {
+		return false
+	}
+	return before.Enabled && (p.ScorecardID != before.ScorecardID || !slices.Equal(p.Types, before.Types))
+}
+
 // CheckScorecardTypes reports whether a scorecard with types supports every interaction type of the plan.
 func (p *Plan) CheckScorecardTypes(types []InteractionType) error {
 	for _, t := range p.Types {

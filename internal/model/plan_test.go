@@ -139,6 +139,36 @@ func TestPlanCheckScorecardTypes(t *testing.T) {
 	assertErrID(t, p.CheckScorecardTypes(nil), "audit.plan.scorecard_types_unsupported")
 }
 
+func TestPlanRequiresScorecardCheck(t *testing.T) {
+	scorecard := func(p *Plan) { p.ScorecardID++ }
+	types := func(p *Plan) { p.Types = []InteractionType{InteractionTypeEmail} }
+	other := func(p *Plan) { p.Name, p.Priority, p.EvaluatorTeamIDs = "Renamed", 9, []int64{1} }
+
+	for _, tt := range []struct {
+		name    string
+		enabled bool
+		change  func(*Plan)
+		want    bool
+	}{
+		{"enabled, scorecard changed", true, scorecard, true},
+		{"enabled, types changed", true, types, true},
+		{"enabled, other fields changed", true, other, false},
+		{"disabled, scorecard changed", false, scorecard, false},
+		{"disabled, types changed", false, types, false},
+		{"disabled, other fields changed", false, other, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			before := validPlan()
+			before.Enabled = tt.enabled
+
+			next := before.Clone()
+			tt.change(&next)
+
+			assert.Equal(t, tt.want, next.RequiresScorecardCheck(before))
+		})
+	}
+}
+
 func TestPlanCloneIsDeep(t *testing.T) {
 	p := validPlan()
 	p.EnabledAt = ptr(time.Unix(100, 0))

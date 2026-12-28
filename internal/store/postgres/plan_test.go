@@ -92,7 +92,9 @@ func TestIntervalDuration(t *testing.T) {
 	assert.Equal(t, (32*24+1)*time.Hour, *got, "a month counts 30 days")
 }
 
-func TestCountDistinct(t *testing.T) {
-	assert.Equal(t, 0, countDistinct[int64](nil))
-	assert.Equal(t, 2, countDistinct([]int64{3, 1, 3}))
+func TestAddedIDs(t *testing.T) {
+	assert.Empty(t, addedIDs([]int64{1, 2}, []int64{2, 1}))
+	assert.Empty(t, addedIDs([]int64{1}, nil))
+	assert.Equal(t, []int64{3, 4}, addedIDs([]int64{1, 2}, []int64{4, 1, 3, 4}))
+	assert.Equal(t, []int64{5}, addedIDs(nil, []int64{5, 5}))
 }

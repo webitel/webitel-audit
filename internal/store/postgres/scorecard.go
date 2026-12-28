@@ -141,7 +141,7 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 			return parseScorecardError(err)
 		}
 
-		if err := replaceTeams(ctx, tx, domainID, id, in.TeamIDs); err != nil {
+		if err := replaceScorecardTeams(ctx, tx, domainID, id, nil, in.TeamIDs); err != nil {
 			return err
 		}
 
@@ -261,7 +261,7 @@ func save(ctx context.Context, tx querier, domainID int64, before, in *model.Sco
 	}
 
 	if !sameIDs(before.TeamIDs, in.TeamIDs) {
-		if err := replaceTeams(ctx, tx, domainID, in.ID, in.TeamIDs); err != nil {
+		if err := replaceScorecardTeams(ctx, tx, domainID, in.ID, before.TeamIDs, in.TeamIDs); err != nil {
 			return nil, err
 		}
 	}
@@ -403,7 +403,7 @@ func parseScorecardError(err error) error {
 		return errors.New("scorecard with this name already exists",
 			errors.WithCode(errors.Code(ParseError(err))), errors.WithID("audit.scorecard.name_exists"), errors.WithCause(err))
 	case scorecardTeamFKConstraint:
-		// The team was deleted between the domain check of replaceTeams and the insert.
+		// The team was deleted between the domain check of replaceScorecardTeams and the insert.
 		return errors.Wrap(errScorecardTeamUnknown, errors.WithCause(err))
 	case planScorecardFKConstraint:
 		return errors.Wrap(errScorecardInPlan, errors.WithCause(err))
@@ -740,6 +740,14 @@ func sameIDs(a, b []int64) bool {
 	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
 }
 
+// addedIDs returns the distinct ids of after that before does not hold.
+func addedIDs(before, after []int64) []int64 {
+	added := slices.DeleteFunc(slices.Clone(after), func(id int64) bool { return slices.Contains(before, id) })
+	slices.Sort(added)
+
+	return slices.Compact(added)
+}
+
 // writeChildren makes the groups, criteria and options of scorecard id exactly those of in, rejecting any id that
 // belongs to another scorecard. Groups and loose criteria take their index in in.Items as position, a grouped
 // criterion its index in the group; a group left out of in is deleted, its criteria with it unless in moves them.
@@ -897,29 +905,28 @@ func execBatch(ctx context.Context, tx querier, batch *pgx.Batch, eachRow bool) 
 	return ParseError(br.Close())
 }
 
-// replaceTeams binds the scorecard to exactly teamIDs, each a team of the same domain.
-func replaceTeams(ctx context.Context, tx querier, domainID int64, id int32, teamIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM audit.scorecard_team WHERE scorecard_id = $1`, id); err != nil {
-		return ParseError(err)
+// replaceScorecardTeams binds the scorecard, bound to the teams before, to exactly teamIDs, each a team of the same domain.
+// Only the difference is written, new rows first: deleting and inserting the row of a kept team again deadlocks with a
+// delete of that team.
+func replaceScorecardTeams(ctx context.Context, tx querier, domainID int64, id int32, before, teamIDs []int64) error {
+	if added := addedIDs(before, teamIDs); len(added) > 0 {
+		tag, err := tx.Exec(ctx, `INSERT INTO audit.scorecard_team (scorecard_id, team_id, domain_id)
+			SELECT @id, t.id, t.domain_id FROM call_center.cc_team t
+			WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`,
+			pgx.NamedArgs{"id": id, "team_ids": added, "domain_id": domainID})
+		if err != nil {
+			return parseScorecardError(err)
+		}
+
+		if tag.RowsAffected() != int64(len(added)) {
+			return errScorecardTeamUnknown
+		}
 	}
 
-	if len(teamIDs) == 0 {
-		return nil
-	}
+	_, err := tx.Exec(ctx, `DELETE FROM audit.scorecard_team
+		WHERE scorecard_id = $1 AND team_id <> ALL(coalesce($2::bigint[], '{}'))`, id, teamIDs)
 
-	tag, err := tx.Exec(ctx, `INSERT INTO audit.scorecard_team (scorecard_id, team_id, domain_id)
-		SELECT @id, t.id, t.domain_id FROM call_center.cc_team t
-		WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`,
-		pgx.NamedArgs{"id": id, "team_ids": teamIDs, "domain_id": domainID})
-	if err != nil {
-		return parseScorecardError(err)
-	}
-
-	if tag.RowsAffected() != int64(len(slices.Compact(slices.Sorted(slices.Values(teamIDs))))) {
-		return errScorecardTeamUnknown
-	}
-
-	return nil
+	return ParseError(err)
 }
 
 func nullIfZero[T comparable](v T) *T {

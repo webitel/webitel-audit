@@ -5,14 +5,10 @@ import (
 	"time"
 
 	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
-	"github.com/webitel/webitel-go-kit/pkg/errors"
 
 	"github.com/webitel/webitel-audit/internal/model"
 	"github.com/webitel/webitel-audit/internal/store"
 )
-
-// scorecardClass is the object class of ScorecardService, whose read right Create checks on the scorecard.
-const scorecardClass = "cc_audit_form"
 
 type RatingService struct {
 	store store.RatingStore
@@ -29,13 +25,9 @@ func (s *RatingService) Create(ctx context.Context, in *model.Rating) (*model.Ra
 		return nil, err
 	}
 
-	if !sess.CanAccess(scorecardClass, auth.ActionRead) {
-		return nil, errors.Wrap(auth.ErrPermission, errors.WithValue(auth.ValueClass, scorecardClass))
-	}
-
-	var rbac *store.RBAC
-	if sess.RequiresRBAC(scorecardClass, auth.ActionRead) {
-		rbac = &store.RBAC{Roles: sess.ACLRoles()}
+	rbac, err := scorecardReadAccess(sess)
+	if err != nil {
+		return nil, err
 	}
 
 	in.CreatedBy = sess.UserID

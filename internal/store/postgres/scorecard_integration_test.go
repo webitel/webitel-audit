@@ -1078,6 +1078,81 @@ func TestScorecardDeletedTeamCascades(t *testing.T) {
 	assert.Empty(t, renamed.TeamIDs)
 }
 
+// Saving the teams must not touch the row of a kept team, and must not hold the row of a removed team while it waits for
+// an added one: both deadlock with a delete of these teams.
+func TestScorecardTeamsDoNotDeadlockDeletes(t *testing.T) {
+	db, err := testPM.Primary()
+	require.NoError(t, err)
+
+	setTeams := func(f fixture, id int32, teamIDs ...int64) chan error {
+		done := make(chan error, 1)
+
+		go func() {
+			_, err := newStore().Patch(t.Context(), f.dc, id, nil, func(s *model.Scorecard, _ bool) error {
+				s.TeamIDs = teamIDs
+
+				return nil
+			})
+			done <- err
+		}()
+
+		return done
+	}
+
+	t.Run("kept team", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := t.Context()
+		out := create(t, f, "Racing")
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		_, err = tx.Exec(ctx, `SELECT 1 FROM call_center.cc_team WHERE id = $1 FOR UPDATE`, f.teamA)
+		require.NoError(t, err)
+
+		select {
+		case err := <-setTeams(f, out.ID, f.teamA, f.teamB):
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the save waits for the delete of a kept team")
+		}
+
+		_, err = tx.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		got, err := newStore().Read(ctx, f.dc, out.ID, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{f.teamB}, got.TeamIDs)
+	})
+
+	t.Run("removed and added teams deleted together", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := t.Context()
+		out := create(t, f, "Racing")
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		both := []int64{f.teamA, f.teamB}
+		_, err = tx.Exec(ctx, `SELECT 1 FROM call_center.cc_team WHERE id = ANY($1) FOR UPDATE`, both)
+		require.NoError(t, err)
+
+		done := setTeams(f, out.ID, f.teamB)
+		require.True(t, waitForLockWaiters(t, 1, "INSERT INTO audit.scorecard_team"))
+
+		_, err = tx.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = ANY($1)`, both)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		assert.Equal(t, codes.InvalidArgument, errors.Code(<-done))
+	})
+}
+
 // The group name is unique per form, checked at the commit: names may move between the groups of one save.
 func TestScorecardGroupNamesMoveWithinOneSave(t *testing.T) {
 	f := newFixture(t)

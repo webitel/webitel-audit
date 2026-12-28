@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	stderrors "errors"
@@ -84,7 +83,7 @@ func (s *PlanStore) Create(
 	var out *model.PlanView
 
 	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
-		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, in.Enabled, in.Enabled); err != nil {
+		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, in.Enabled); err != nil {
 			return err
 		}
 
@@ -100,7 +99,7 @@ func (s *PlanStore) Create(
 
 		sql, args, err := psql.Insert("audit.plan").
 			Columns("domain_id", "name", "description", "types", "priority", "enabled", "enabled_at", "conditions",
-				"volume", "due_in", "scorecard_id", "allow_other_scorecard", "transcribe", "created_by", "updated_by").
+				"volume_percent", "due_in", "scorecard_id", "allow_other_scorecard", "transcribe", "created_by", "updated_by").
 			Values(domainID, in.Name, nullIfZero(in.Description), in.Types, in.Priority, in.Enabled, enabledAt,
 				string(conditions), in.VolumePercent, in.DueIn, in.ScorecardID, in.AllowOtherScorecard, in.Transcribe,
 				nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
@@ -115,7 +114,7 @@ func (s *PlanStore) Create(
 			return parsePlanError(err)
 		}
 
-		if err := replaceEvaluators(ctx, tx, domainID, id, in.EvaluatorUserIDs, in.EvaluatorTeamIDs); err != nil {
+		if err := replaceEvaluators(ctx, tx, domainID, id, &model.Plan{}, in); err != nil {
 			return err
 		}
 
@@ -221,7 +220,7 @@ func (s *PlanStore) SetEnabled(
 		}
 
 		if enabled && !current.Enabled {
-			if err := checkPlanScorecard(ctx, tx, domainID, &current.Plan, nil, true, true); err != nil {
+			if err := checkPlanScorecard(ctx, tx, domainID, &current.Plan, nil, true); err != nil {
 				return err
 			}
 
@@ -262,11 +261,10 @@ func savePlan(
 		rbac = nil
 	}
 
-	checkEnabled := before.Enabled && scorecardChanged
-	checkTypes := checkEnabled || before.Enabled && !slices.Equal(before.Types, in.Types)
+	isCheckScorecard := in.RequiresScorecardCheck(before)
 
-	if scorecardChanged || checkTypes {
-		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, checkTypes, checkEnabled); err != nil {
+	if scorecardChanged || isCheckScorecard {
+		if err := checkPlanScorecard(ctx, tx, domainID, in, rbac, isCheckScorecard); err != nil {
 			return nil, err
 		}
 	}
@@ -282,7 +280,7 @@ func savePlan(
 		Set("types", in.Types).
 		Set("priority", in.Priority).
 		Set("conditions", string(conditions)).
-		Set("volume", in.VolumePercent).
+		Set("volume_percent", in.VolumePercent).
 		Set("due_in", in.DueIn).
 		Set("scorecard_id", in.ScorecardID).
 		Set("allow_other_scorecard", in.AllowOtherScorecard).
@@ -300,7 +298,7 @@ func savePlan(
 	}
 
 	if !sameIDs(before.EvaluatorUserIDs, in.EvaluatorUserIDs) || !sameIDs(before.EvaluatorTeamIDs, in.EvaluatorTeamIDs) {
-		if err := replaceEvaluators(ctx, tx, domainID, in.ID, in.EvaluatorUserIDs, in.EvaluatorTeamIDs); err != nil {
+		if err := replaceEvaluators(ctx, tx, domainID, in.ID, before, in); err != nil {
 			return nil, err
 		}
 	}
@@ -338,11 +336,11 @@ func lockPlan(ctx context.Context, tx querier, domainID, id int64) error {
 }
 
 // checkPlanScorecard holds a share lock on the plan's scorecard until the commit, so the scorecard cannot change its
-// types or be disabled in between. It checks that the scorecard exists and, when asked, that it supports the plan types
-// and that it is enabled.
+// types or be disabled in between. It checks that the scorecard exists and, when checkTypes is set, that it supports the
+// plan types.
 // A scorecard that rbac hides is reported as unknown.
 func checkPlanScorecard(
-	ctx context.Context, tx querier, domainID int64, p *model.Plan, rbac *store.RBAC, types, enabled bool,
+	ctx context.Context, tx querier, domainID int64, p *model.Plan, rbac *store.RBAC, checkTypes bool,
 ) error {
 	q := psql.Select("s.enabled", "s.types").From("audit.scorecard s").
 		Where("s.id = ? AND s.domain_id = ?", p.ScorecardID, domainID).
@@ -370,58 +368,69 @@ func checkPlanScorecard(
 		return ParseError(err)
 	}
 
-	if types {
-		if err := p.CheckScorecardTypes(scTypes); err != nil {
-			return err
-		}
+	if !checkTypes {
+		return nil
 	}
 
-	if enabled && !scEnabled {
+	if err := p.CheckScorecardTypes(scTypes); err != nil {
+		return err
+	}
+
+	if !scEnabled {
 		return errPlanScorecardDisabled
 	}
 
 	return nil
 }
 
-// replaceEvaluators binds the plan to exactly the users and teams given, each of the same domain; deleted users do not count.
-func replaceEvaluators(ctx context.Context, tx querier, domainID, id int64, userIDs, teamIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM audit.plan_evaluator_user WHERE plan_id = $1`, id); err != nil {
-		return ParseError(err)
+// replaceEvaluators binds the plan to exactly the users and teams of in, each of the same domain; deleted users do not
+// count. Only the difference from before is written, new rows first: deleting and inserting the row of a kept evaluator
+// again deadlocks with a delete of that user or team.
+func replaceEvaluators(ctx context.Context, tx querier, domainID, id int64, before, in *model.Plan) error {
+	newUsers := addedIDs(before.EvaluatorUserIDs, in.EvaluatorUserIDs)
+	newTeams := addedIDs(before.EvaluatorTeamIDs, in.EvaluatorTeamIDs)
+
+	args := pgx.NamedArgs{
+		"id": id, "domain_id": domainID, "new_users": newUsers, "new_teams": newTeams,
+		"user_ids": in.EvaluatorUserIDs, "team_ids": in.EvaluatorTeamIDs,
 	}
 
-	if _, err := tx.Exec(ctx, `DELETE FROM audit.plan_evaluator_team WHERE plan_id = $1`, id); err != nil {
-		return ParseError(err)
-	}
-
-	args := pgx.NamedArgs{"id": id, "domain_id": domainID, "user_ids": userIDs, "team_ids": teamIDs}
-
-	if len(userIDs) > 0 {
+	if len(newUsers) > 0 {
 		tag, err := tx.Exec(ctx, `INSERT INTO audit.plan_evaluator_user (plan_id, user_id, domain_id)
 			SELECT @id, u.id, u.dc FROM directory.wbt_user u
-			WHERE u.id = ANY(@user_ids) AND u.dc = @domain_id AND u.deleted_at IS NULL`, args)
+			WHERE u.id = ANY(@new_users) AND u.dc = @domain_id AND u.deleted_at IS NULL`, args)
 		if err != nil {
 			return parsePlanError(err)
 		}
 
-		if tag.RowsAffected() != int64(countDistinct(userIDs)) {
+		if tag.RowsAffected() != int64(len(newUsers)) {
 			return errPlanEvaluatorUnknown
 		}
 	}
 
-	if len(teamIDs) > 0 {
+	if len(newTeams) > 0 {
 		tag, err := tx.Exec(ctx, `INSERT INTO audit.plan_evaluator_team (plan_id, team_id, domain_id)
 			SELECT @id, t.id, t.domain_id FROM call_center.cc_team t
-			WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`, args)
+			WHERE t.id = ANY(@new_teams) AND t.domain_id = @domain_id`, args)
 		if err != nil {
 			return parsePlanError(err)
 		}
 
-		if tag.RowsAffected() != int64(countDistinct(teamIDs)) {
+		if tag.RowsAffected() != int64(len(newTeams)) {
 			return errPlanEvaluatorUnknown
 		}
 	}
 
-	return nil
+	_, err := tx.Exec(ctx, `DELETE FROM audit.plan_evaluator_user
+		WHERE plan_id = @id AND user_id <> ALL(coalesce(@user_ids::bigint[], '{}'))`, args)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	_, err = tx.Exec(ctx, `DELETE FROM audit.plan_evaluator_team
+		WHERE plan_id = @id AND team_id <> ALL(coalesce(@team_ids::bigint[], '{}'))`, args)
+
+	return ParseError(err)
 }
 
 // checkActiveEvaluators refuses to enable a plan whose evaluators are all deleted users.
@@ -440,10 +449,6 @@ func checkActiveEvaluators(ctx context.Context, tx querier, id int64) error {
 	}
 
 	return nil
-}
-
-func countDistinct[T cmp.Ordered](ids []T) int {
-	return len(slices.Compact(slices.Sorted(slices.Values(ids))))
 }
 
 // parsePlanError gives the duplicate plan name and the unknown references their own ids, the rest goes through ParseError.
@@ -523,7 +528,7 @@ func buildPlanSearch(domainID int64, p *model.PlanSearch, conditions bool, pagin
 
 	q := psql.Select(
 		"p.id", "p.domain_id", "p.name", "coalesce(p.description, '')", "p.types", "p.priority", "p.enabled",
-		"p.enabled_at", conditionsColumn, "p.volume", "p.due_in", "p.scorecard_id", "sc.name",
+		"p.enabled_at", conditionsColumn, "p.volume_percent", "p.due_in", "p.scorecard_id", "sc.name",
 		"p.allow_other_scorecard", "p.transcribe", "p.created_at", "p.created_by", "coalesce(uc.name, uc.username)",
 		"p.updated_at", "coalesce(p.updated_by, 0)", "coalesce(uu.name, uu.username)",
 		"0 AS pending_count", "0 AS overdue_count", "0 AS completed_count", "0 AS skipped_count",
@@ -540,7 +545,6 @@ func buildPlanSearch(domainID int64, p *model.PlanSearch, conditions bool, pagin
 		q = q.Where("p.name ILIKE ?", likePattern(p.Q))
 	}
 
-	// bigint[]: an API id above the int range just matches nothing.
 	if len(p.IDs) > 0 {
 		q = q.Where("p.id = ANY(?::bigint[])", p.IDs)
 	}
@@ -549,6 +553,7 @@ func buildPlanSearch(domainID int64, p *model.PlanSearch, conditions bool, pagin
 		q = q.Where("p.types && ?::smallint[]", p.Types)
 	}
 
+	// bigint[]: an API id above the int range just matches nothing.
 	if len(p.ScorecardIDs) > 0 {
 		q = q.Where("p.scorecard_id = ANY(?::bigint[])", p.ScorecardIDs)
 	}

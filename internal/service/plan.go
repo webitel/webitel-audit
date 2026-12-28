@@ -3,9 +3,6 @@ package service
 import (
 	"context"
 
-	"github.com/webitel/webitel-go-kit/infra/webitel/auth"
-	"github.com/webitel/webitel-go-kit/pkg/errors"
-
 	"github.com/webitel/webitel-audit/internal/model"
 	"github.com/webitel/webitel-audit/internal/store"
 )
@@ -116,19 +113,4 @@ func (s *PlanService) Delete(ctx context.Context, id int64) error {
 	}
 
 	return s.store.Delete(ctx, sess.DomainID, id)
-}
-
-// scorecardReadAccess checks the read right on the scorecard class and returns the record filter to read one with, nil
-// when the session may read them all.
-func scorecardReadAccess(sess *auth.Session) (*store.RBAC, error) {
-	if !sess.CanAccess(scorecardClass, auth.ActionRead) {
-		return nil, errors.Wrap(auth.ErrPermission, errors.WithValue(auth.ValueClass, scorecardClass))
-	}
-
-	var rbac *store.RBAC
-	if sess.RequiresRBAC(scorecardClass, auth.ActionRead) {
-		rbac = &store.RBAC{Roles: sess.ACLRoles()}
-	}
-
-	return rbac, nil
 }
