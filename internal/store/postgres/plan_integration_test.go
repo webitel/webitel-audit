@@ -141,7 +141,7 @@ func TestPlanScorecardRBAC(t *testing.T) {
 	require.NoError(t, err)
 
 	setScorecard := func(planID int64, sc *model.ScorecardView, enabled bool) error {
-		_, err := s.Patch(ctx, f.dc, planID, rbac, func(p *model.Plan) error {
+		_, err := s.Patch(ctx, f.dc, planID, rbac, false, func(p *model.Plan) error {
 			p.ScorecardID = sc.ID
 			p.Enabled = enabled
 
@@ -565,7 +565,7 @@ func TestPlanSearchFields(t *testing.T) {
 	assert.Len(t, items[0].EvaluatorTeams, 1)
 	assert.Equal(t, "Form", items[0].Scorecard.Name)
 
-	items, _, err = s.List(ctx, f.dc, &model.PlanSearch{Fields: []string{"name"}})
+	items, _, err = s.List(ctx, f.dc, &model.PlanSearch{Fields: []string{"name", "pending_count"}})
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Nil(t, items[0].EvaluatorUsers, "evaluators only when listed")
@@ -835,7 +835,7 @@ func createPlan(t *testing.T, in *model.Plan, dc int64) *model.PlanView {
 
 // patchPlan applies the mask fields of in, as UpdatePlan does.
 func patchPlan(dc, id int64, in *model.Plan, mask ...string) (*model.PlanView, error) {
-	return newPlanStore().Patch(context.Background(), dc, id, nil, func(p *model.Plan) error {
+	return newPlanStore().Patch(context.Background(), dc, id, nil, false, func(p *model.Plan) error {
 		p.Merge(in, mask)
 		p.UpdatedBy = in.UpdatedBy
 

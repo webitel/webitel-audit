@@ -122,7 +122,7 @@ func (s *PlanServer) UpdatePlan(ctx context.Context, req *auditv1.UpdatePlanRequ
 
 	in.ID = req.GetId()
 
-	out, err := s.service.Update(ctx, in, mask)
+	out, err := s.service.Update(ctx, in, mask, req.GetRemovePending())
 	if err != nil {
 		return nil, err
 	}
@@ -270,6 +270,10 @@ func planToProto(v *model.PlanView) (*auditv1.Plan, error) {
 		Scorecard:           lookupToProto(v.Scorecard),
 		AllowOtherScorecard: v.AllowOtherScorecard,
 		Transcribe:          v.Transcribe,
+		PendingCount:        v.PendingCount,
+		OverdueCount:        v.OverdueCount,
+		CompletedCount:      v.CompletedCount,
+		SkippedCount:        v.SkippedCount,
 	}
 
 	if v.EnabledAt != nil {

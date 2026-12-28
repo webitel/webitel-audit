@@ -62,7 +62,15 @@ type Plan struct {
 	// The evaluator may rate with another scorecard that supports the interaction type.
 	AllowOtherScorecard bool `protobuf:"varint,17,opt,name=allow_other_scorecard,json=allowOtherScorecard,proto3" json:"allow_other_scorecard,omitempty"`
 	// Start the call transcription when the plan creates an evaluation; ignored for other interaction types.
-	Transcribe    bool `protobuf:"varint,18,opt,name=transcribe,proto3" json:"transcribe,omitempty"`
+	Transcribe bool `protobuf:"varint,18,opt,name=transcribe,proto3" json:"transcribe,omitempty"`
+	// Output only. Evaluations of the plan that wait for the evaluator, overdue ones included.
+	PendingCount int32 `protobuf:"varint,19,opt,name=pending_count,json=pendingCount,proto3" json:"pending_count,omitempty"`
+	// Output only. Pending evaluations past their due date; one without a due date is never overdue.
+	OverdueCount int32 `protobuf:"varint,20,opt,name=overdue_count,json=overdueCount,proto3" json:"overdue_count,omitempty"`
+	// Output only. Completed evaluations of the plan; the plan cannot be deleted when it is above 0.
+	CompletedCount int32 `protobuf:"varint,21,opt,name=completed_count,json=completedCount,proto3" json:"completed_count,omitempty"`
+	// Output only. Evaluations of the plan skipped by the evaluator.
+	SkippedCount  int32 `protobuf:"varint,22,opt,name=skipped_count,json=skippedCount,proto3" json:"skipped_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -221,6 +229,34 @@ func (x *Plan) GetTranscribe() bool {
 		return x.Transcribe
 	}
 	return false
+}
+
+func (x *Plan) GetPendingCount() int32 {
+	if x != nil {
+		return x.PendingCount
+	}
+	return 0
+}
+
+func (x *Plan) GetOverdueCount() int32 {
+	if x != nil {
+		return x.OverdueCount
+	}
+	return 0
+}
+
+func (x *Plan) GetCompletedCount() int32 {
+	if x != nil {
+		return x.CompletedCount
+	}
+	return 0
+}
+
+func (x *Plan) GetSkippedCount() int32 {
+	if x != nil {
+		return x.SkippedCount
+	}
+	return 0
 }
 
 // Condition is one interaction filter of a plan.
@@ -438,7 +474,10 @@ type UpdatePlanRequest struct {
 	// due_in_sec, scorecard, allow_other_scorecard, transcribe; "*" is all of them. Required: an empty mask is rejected.
 	// A listed field is replaced as sent, evaluators with its users and teams together: an empty value clears an optional
 	// field and is rejected for a required one.
-	XJsonMask     []string `protobuf:"bytes,3,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
+	XJsonMask []string `protobuf:"bytes,3,rep,name=x_json_mask,json=xJsonMask,proto3" json:"x_json_mask,omitempty"`
+	// Delete the pending evaluations of the plan; their interactions become not evaluated again. Accepted only when the
+	// same update sets enabled to false. By default they stay in the queues of their evaluators.
+	RemovePending bool `protobuf:"varint,4,opt,name=remove_pending,json=removePending,proto3" json:"remove_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -492,6 +531,13 @@ func (x *UpdatePlanRequest) GetXJsonMask() []string {
 		return x.XJsonMask
 	}
 	return nil
+}
+
+func (x *UpdatePlanRequest) GetRemovePending() bool {
+	if x != nil {
+		return x.RemovePending
+	}
+	return false
 }
 
 type DeletePlanRequest struct {
@@ -880,7 +926,7 @@ var File_webitel_audit_v1_plan_proto protoreflect.FileDescriptor
 
 const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x1bwebitel/audit/v1/plan.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"\xf2\x06\n" +
+	"\x1bwebitel/audit/v1/plan.proto\x12\x10webitel.audit.v1\x1a\x1bbuf/validate/validate.proto\x1a\rgeneral.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1aproto/webitel/option.proto\x1a webitel/audit/v1/scorecard.proto\"\x8a\b\n" +
 	"\x04Plan\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1d\n" +
 	"\n" +
@@ -914,7 +960,11 @@ const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\x15allow_other_scorecard\x18\x11 \x01(\bR\x13allowOtherScorecard\x12\x1e\n" +
 	"\n" +
 	"transcribe\x18\x12 \x01(\bR\n" +
-	"transcribe\"e\n" +
+	"transcribe\x12#\n" +
+	"\rpending_count\x18\x13 \x01(\x05R\fpendingCount\x12#\n" +
+	"\roverdue_count\x18\x14 \x01(\x05R\foverdueCount\x12'\n" +
+	"\x0fcompleted_count\x18\x15 \x01(\x05R\x0ecompletedCount\x12#\n" +
+	"\rskipped_count\x18\x16 \x01(\x05R\fskippedCount\"e\n" +
 	"\tCondition\x12\"\n" +
 	"\x06column\x18\x01 \x01(\tB\n" +
 	"\xbaH\ar\x05\x10\x01\x18\x80\x02R\x06column\x124\n" +
@@ -933,11 +983,13 @@ const file_webitel_audit_v1_plan_proto_rawDesc = "" +
 	"\x1daudit.plan.scorecard_required\x12\x18scorecard.id is required\x1a\x1athis.plan.scorecard.id > 0\"A\n" +
 	"\x0eGetPlanRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x12\x16\n" +
-	"\x06fields\x18\x02 \x03(\tR\x06fields\"\x8a\x01\n" +
+	"\x06fields\x18\x02 \x03(\tR\x06fields\"\xff\x02\n" +
 	"\x11UpdatePlanRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\x122\n" +
 	"\x04plan\x18\x02 \x01(\v2\x16.webitel.audit.v1.PlanB\x06\xbaH\x03\xc8\x01\x01R\x04plan\x12(\n" +
-	"\vx_json_mask\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\txJsonMask\",\n" +
+	"\vx_json_mask\x18\x03 \x03(\tB\b\xbaH\x05\x92\x01\x02\b\x01R\txJsonMask\x12%\n" +
+	"\x0eremove_pending\x18\x04 \x01(\bR\rremovePending:\xcb\x01\xbaH\xc7\x01\x1a\xc4\x01\n" +
+	"!audit.plan.remove_pending_enabled\x127remove_pending needs enabled = false in the same update\x1af!this.remove_pending || (!this.plan.enabled && this.x_json_mask.exists(p, p == 'enabled' || p == '*'))\",\n" +
 	"\x11DeletePlanRequest\x12\x17\n" +
 	"\x02id\x18\x01 \x01(\x03B\a\xbaH\x04\"\x02 \x00R\x02id\"@\n" +
 	"\x12CreatePlanResponse\x12*\n" +

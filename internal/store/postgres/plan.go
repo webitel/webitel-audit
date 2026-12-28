@@ -61,7 +61,7 @@ var (
 	planFields = []string{
 		"id", "name", "description", "enabled", "enabled_at", "types", "priority", "volume_percent", "due_in_sec",
 		"scorecard", "allow_other_scorecard", "transcribe", "created_at", "created_by", "updated_at", "updated_by",
-		fieldEvaluators, fieldConditions,
+		"pending_count", "overdue_count", "completed_count", "skipped_count", fieldEvaluators, fieldConditions,
 	}
 	planDefaultFields = slices.DeleteFunc(slices.Clone(planFields),
 		func(f string) bool { return f == fieldConditions })
@@ -167,8 +167,9 @@ func (s *PlanStore) List(ctx context.Context, domainID int64, params *model.Plan
 }
 
 // Patch locks the plan, lets mutate change it and saves the result; mutate sees the plan as stored.
+// TODO(DT-103): removePending is ignored until evaluations are linked to plans.
 func (s *PlanStore) Patch(
-	ctx context.Context, domainID, id int64, rbac *store.RBAC, mutate func(p *model.Plan) error,
+	ctx context.Context, domainID, id int64, rbac *store.RBAC, _ bool, mutate func(p *model.Plan) error,
 ) (*model.PlanView, error) {
 	var out *model.PlanView
 
@@ -473,6 +474,7 @@ func searchPlans(
 	return items, nil
 }
 
+// TODO(DT-101): the counters are 0 until evaluations are linked to plans.
 func buildPlanSearch(domainID int64, p *model.PlanSearch, conditions bool, paging util.Paging) (string, []any, error) {
 	conditionsColumn := "NULL::jsonb"
 	if conditions {
@@ -484,6 +486,7 @@ func buildPlanSearch(domainID int64, p *model.PlanSearch, conditions bool, pagin
 		"p.enabled_at", conditionsColumn, "p.volume", "p.due_in", "p.scorecard_id", "sc.name",
 		"p.allow_other_scorecard", "p.transcribe", "p.created_at", "p.created_by", "coalesce(uc.name, uc.username)",
 		"p.updated_at", "coalesce(p.updated_by, 0)", "coalesce(uu.name, uu.username)",
+		"0 AS pending_count", "0 AS overdue_count", "0 AS completed_count", "0 AS skipped_count",
 	).
 		From("audit.plan p").
 		Join("audit.scorecard sc ON sc.id = p.scorecard_id AND sc.domain_id = p.domain_id").
@@ -539,7 +542,8 @@ func scanPlan(row pgx.CollectableRow) (*model.PlanView, error) {
 	err := row.Scan(&out.ID, &out.DomainID, &out.Name, &out.Description, &out.Types, &out.Priority, &out.Enabled,
 		&out.EnabledAt, &out.Conditions, &out.VolumePercent, &dueIn, &out.ScorecardID, &scorecardName,
 		&out.AllowOtherScorecard, &out.Transcribe, &out.CreatedAt, &out.CreatedBy, &creatorName,
-		&out.UpdatedAt, &out.UpdatedBy, &updaterName)
+		&out.UpdatedAt, &out.UpdatedBy, &updaterName,
+		&out.PendingCount, &out.OverdueCount, &out.CompletedCount, &out.SkippedCount)
 	if err != nil {
 		return nil, err
 	}

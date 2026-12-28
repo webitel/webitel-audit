@@ -37,7 +37,8 @@ type PlanServiceClient interface {
 	GetPlan(ctx context.Context, in *GetPlanRequest, opts ...grpc.CallOption) (*GetPlanResponse, error)
 	// UpdatePlan changes the fields listed in x_json_mask.
 	UpdatePlan(ctx context.Context, in *UpdatePlanRequest, opts ...grpc.CallOption) (*UpdatePlanResponse, error)
-	// DeletePlan deletes the plan permanently.
+	// DeletePlan deletes the plan and its pending evaluations permanently. A plan with completed evaluations cannot be
+	// deleted, only disabled.
 	DeletePlan(ctx context.Context, in *DeletePlanRequest, opts ...grpc.CallOption) (*DeletePlanResponse, error)
 }
 
@@ -110,7 +111,8 @@ type PlanServiceServer interface {
 	GetPlan(context.Context, *GetPlanRequest) (*GetPlanResponse, error)
 	// UpdatePlan changes the fields listed in x_json_mask.
 	UpdatePlan(context.Context, *UpdatePlanRequest) (*UpdatePlanResponse, error)
-	// DeletePlan deletes the plan permanently.
+	// DeletePlan deletes the plan and its pending evaluations permanently. A plan with completed evaluations cannot be
+	// deleted, only disabled.
 	DeletePlan(context.Context, *DeletePlanRequest) (*DeletePlanResponse, error)
 	mustEmbedUnimplementedPlanServiceServer()
 }

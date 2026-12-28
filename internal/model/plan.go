@@ -83,6 +83,11 @@ type PlanView struct {
 	EvaluatorTeams []Lookup
 	Creator        *Lookup
 	Updater        *Lookup
+
+	PendingCount   int32
+	OverdueCount   int32
+	CompletedCount int32
+	SkippedCount   int32
 }
 
 // PlanSearch selects a page of plans; zero values disable a filter.

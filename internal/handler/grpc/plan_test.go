@@ -47,6 +47,8 @@ func TestPlanRoundTrip(t *testing.T) {
 	assert.Equal(t, []auditv1.InteractionType{
 		auditv1.InteractionType_INTERACTION_TYPE_CALL, auditv1.InteractionType_INTERACTION_TYPE_EMAIL,
 	}, pb.GetTypes())
+	assert.Equal(t, []int32{4, 1, 3, 2},
+		[]int32{pb.GetPendingCount(), pb.GetOverdueCount(), pb.GetCompletedCount(), pb.GetSkippedCount()})
 	require.Len(t, pb.GetConditions(), 2)
 	assert.Equal(t, "csat", pb.GetConditions()[1].GetValue().GetStructValue().GetFields()["key"].GetStringValue())
 
@@ -208,8 +210,8 @@ func TestUpdatePlanPassesIDAndMask(t *testing.T) {
 	ctx := planSessionCtx()
 	was := fullPlanView()
 
-	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Nil(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, _, _ int64, _ *store.RBAC, mutate func(*model.Plan) error) (*model.PlanView, error) {
+	m.EXPECT().Patch(ctx, int64(1), int64(4), gomock.Nil(), true, gomock.Any()).DoAndReturn(
+		func(_ context.Context, _, _ int64, _ *store.RBAC, _ bool, mutate func(*model.Plan) error) (*model.PlanView, error) {
 			next := was.Clone()
 			if err := mutate(&next); err != nil {
 				return nil, err
@@ -222,7 +224,7 @@ func TestUpdatePlanPassesIDAndMask(t *testing.T) {
 	got, err := srv.UpdatePlan(ctx, &auditv1.UpdatePlanRequest{
 		Id:        4,
 		Plan:      &auditv1.Plan{Name: "Renamed", Enabled: false, VolumePercent: 0},
-		XJsonMask: []string{"name", "enabled"},
+		XJsonMask: []string{"name", "enabled"}, RemovePending: true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.GetPlan().GetName())
@@ -442,5 +444,6 @@ func fullPlanView() *model.PlanView {
 		EvaluatorTeams: []model.Lookup{{ID: 9, Name: "Support"}},
 		Creator:        &model.Lookup{ID: 2, Name: "Ann"},
 		Updater:        &model.Lookup{ID: 3, Name: "Bob"},
+		PendingCount:   4, OverdueCount: 1, CompletedCount: 3, SkippedCount: 2,
 	}
 }
