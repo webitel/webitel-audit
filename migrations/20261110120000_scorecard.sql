@@ -13,7 +13,7 @@ CREATE TABLE audit.scorecard (
         CONSTRAINT scorecard_types_check
             CHECK (cardinality(types) >= 1),
     created_at       timestamptz NOT NULL DEFAULT now(),
-    created_by       bigint NOT NULL,
+    created_by       bigint NULL,
     updated_at       timestamptz NOT NULL DEFAULT now(),
     updated_by       bigint NULL,
     CONSTRAINT scorecard_domain_name_key UNIQUE (domain_id, name),
@@ -37,7 +37,8 @@ CREATE INDEX scorecard_acl_grantor_idx ON audit.scorecard_acl (grantor);
 CREATE UNIQUE INDEX scorecard_acl_object_subject_udx ON audit.scorecard_acl (object, subject) INCLUDE (access);
 CREATE UNIQUE INDEX scorecard_acl_subject_object_udx ON audit.scorecard_acl (subject, object) INCLUDE (access);
 
--- Grants the creator full access and copies the role defaults of the object class. It writes to
+-- Grants the creator full access and copies the role defaults of the object class; a form without a creator
+-- (copied from engine after the user was deleted) gets no rows. It writes to
 -- <trigger table>_acl, so the ACL table of audit.scorecard must be named audit.scorecard_acl.
 -- +goose StatementBegin
 CREATE FUNCTION audit.tg_obj_default_rbac() RETURNS trigger
@@ -45,6 +46,9 @@ CREATE FUNCTION audit.tg_obj_default_rbac() RETURNS trigger
     SET search_path = pg_catalog, pg_temp
     AS $_$
 BEGIN
+        IF NEW.created_by IS NULL THEN
+            RETURN NEW;
+        END IF;
 
         EXECUTE format(
 'INSERT INTO %I.%I AS acl (dc, object, grantor, subject, access)
