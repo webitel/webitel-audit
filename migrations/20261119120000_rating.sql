@@ -10,9 +10,9 @@ CREATE TABLE audit.rating (
     comment          text NULL,
     -- NULL with unit 0: no criterion of that kind counts; unit 1 is percent, 2 is points
     score_required      numeric NULL,
-    score_required_unit smallint NOT NULL DEFAULT 1,
+    score_required_unit smallint NOT NULL,
     score_optional      numeric NULL,
-    score_optional_unit smallint NOT NULL DEFAULT 1,
+    score_optional_unit smallint NOT NULL,
     select_yes_count int NOT NULL DEFAULT 0,
     critical_count   int NOT NULL DEFAULT 0,
     created_at       timestamptz NOT NULL DEFAULT now(),
