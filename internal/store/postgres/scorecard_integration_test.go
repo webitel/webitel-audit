@@ -721,14 +721,14 @@ func TestScorecardScalarPatchKeepsChildRows(t *testing.T) {
 	before := childXmins(t, out.ID)
 	require.Len(t, before, 6, "a group, two criteria, two options, a team")
 
-	got, err := svc.Update(ctx, &model.Scorecard{ID: out.ID, Name: "Renamed"}, []string{model.MaskName})
+	got, err := svc.Update(ctx, &model.Scorecard{ID: out.ID, Name: "Renamed"}, []string{model.ScorecardMaskName})
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", got.Name)
 	assert.Equal(t, before, childXmins(t, out.ID))
 
 	got, err = svc.Update(ctx, &model.Scorecard{
 		ID: out.ID, Description: "new", Types: []model.InteractionType{model.InteractionTypeChat},
-	}, []string{model.MaskDescription, model.MaskEnabled, model.MaskTypes})
+	}, []string{model.ScorecardMaskDescription, model.ScorecardMaskEnabled, model.ScorecardMaskTypes})
 	require.NoError(t, err)
 	assert.False(t, got.Enabled)
 	assert.Equal(t, before, childXmins(t, out.ID))
@@ -812,7 +812,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		structural := out.Clone()
 		crit(&structural, 0).Weight = 2
 
-		_, err := svc.Update(ctx, &structural, model.MaskAll)
+		_, err := svc.Update(ctx, &structural, model.ScorecardMaskAll)
 		assert.Equal(t, codes.FailedPrecondition, errors.Code(err))
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
@@ -822,7 +822,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		otherType := out.Clone()
 		otherType.Types = []model.InteractionType{model.InteractionTypeChat}
 
-		_, err := svc.Update(ctx, &otherType, model.MaskAll)
+		_, err := svc.Update(ctx, &otherType, model.ScorecardMaskAll)
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
@@ -838,7 +838,7 @@ func TestScorecardNotEditable(t *testing.T) {
 
 		var err error
 
-		got, err = svc.Update(ctx, &descriptive, model.MaskAll)
+		got, err = svc.Update(ctx, &descriptive, model.ScorecardMaskAll)
 		require.NoError(t, err)
 		assert.Equal(t, "Frozen renamed", got.Name)
 		assert.Equal(t, "Opening", groupOf(&got.Scorecard).Name)
@@ -852,7 +852,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		heavier := got.Clone()
 		crit(&heavier, 0).Weight = 3
 
-		_, err := svc.Update(ctx, &heavier, []string{model.MaskItems})
+		_, err := svc.Update(ctx, &heavier, []string{model.ScorecardMaskItems})
 		assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 	})
 
@@ -863,7 +863,7 @@ func TestScorecardNotEditable(t *testing.T) {
 		renamed.Description = "patched"
 		groupOf(&renamed).Name = "Start"
 
-		patched, err := svc.Update(ctx, &renamed, []string{model.MaskDescription, model.MaskItems})
+		patched, err := svc.Update(ctx, &renamed, []string{model.ScorecardMaskDescription, model.ScorecardMaskItems})
 		require.NoError(t, err)
 		assert.Equal(t, "patched", patched.Description)
 		assert.Equal(t, "Start", groupOf(&patched.Scorecard).Name)
@@ -905,7 +905,7 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 		model.CriterionTypeScore, model.CriterionTypeChoice, model.CriterionTypeYes), id)
 	require.NoError(t, err)
 
-	got, err := svc.Update(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{model.MaskName})
+	got, err := svc.Update(ctx, &model.Scorecard{ID: id, Name: "Legacy renamed"}, []string{model.ScorecardMaskName})
 	require.NoError(t, err)
 	assert.Equal(t, "Legacy renamed", got.Name)
 	assert.False(t, crit(got, 2).Required, "stored normalized")
@@ -915,7 +915,7 @@ func TestScorecardLegacyNotEditableDescriptiveChange(t *testing.T) {
 	changed := got.Clone()
 	crit(&changed, 0).Max = 4
 
-	_, err = svc.Update(ctx, &changed, []string{model.MaskItems})
+	_, err = svc.Update(ctx, &changed, []string{model.ScorecardMaskItems})
 	assert.Equal(t, "audit.scorecard.not_editable", errors.ID(err))
 }
 
@@ -1076,6 +1076,81 @@ func TestScorecardDeletedTeamCascades(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Renamed", renamed.Name)
 	assert.Empty(t, renamed.TeamIDs)
+}
+
+// Saving the teams must not touch the row of a kept team, and must not hold the row of a removed team while it waits for
+// an added one: both deadlock with a delete of these teams.
+func TestScorecardTeamsDoNotDeadlockDeletes(t *testing.T) {
+	db, err := testPM.Primary()
+	require.NoError(t, err)
+
+	setTeams := func(f fixture, id int32, teamIDs ...int64) chan error {
+		done := make(chan error, 1)
+
+		go func() {
+			_, err := newStore().Patch(t.Context(), f.dc, id, nil, func(s *model.Scorecard, _ bool) error {
+				s.TeamIDs = teamIDs
+
+				return nil
+			})
+			done <- err
+		}()
+
+		return done
+	}
+
+	t.Run("kept team", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := t.Context()
+		out := create(t, f, "Racing")
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		_, err = tx.Exec(ctx, `SELECT 1 FROM call_center.cc_team WHERE id = $1 FOR UPDATE`, f.teamA)
+		require.NoError(t, err)
+
+		select {
+		case err := <-setTeams(f, out.ID, f.teamA, f.teamB):
+			require.NoError(t, err)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the save waits for the delete of a kept team")
+		}
+
+		_, err = tx.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = $1`, f.teamA)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		got, err := newStore().Read(ctx, f.dc, out.ID, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []int64{f.teamB}, got.TeamIDs)
+	})
+
+	t.Run("removed and added teams deleted together", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := t.Context()
+		out := create(t, f, "Racing")
+
+		tx, err := db.Begin(ctx)
+		require.NoError(t, err)
+
+		defer func() { _ = tx.Rollback(ctx) }()
+
+		both := []int64{f.teamA, f.teamB}
+		_, err = tx.Exec(ctx, `SELECT 1 FROM call_center.cc_team WHERE id = ANY($1) FOR UPDATE`, both)
+		require.NoError(t, err)
+
+		done := setTeams(f, out.ID, f.teamB)
+		require.True(t, waitForLockWaiters(t, 1, "INSERT INTO audit.scorecard_team"))
+
+		_, err = tx.Exec(ctx, `DELETE FROM call_center.cc_team WHERE id = ANY($1)`, both)
+		require.NoError(t, err)
+		require.NoError(t, tx.Commit(ctx))
+
+		assert.Equal(t, codes.InvalidArgument, errors.Code(<-done))
+	})
 }
 
 // The group name is unique per form, checked at the commit: names may move between the groups of one save.

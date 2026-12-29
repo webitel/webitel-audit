@@ -29,8 +29,8 @@ import (
 )
 
 var ratingUpdateMask = map[protoreflect.Name]string{
-	"answers": model.MaskRatingAnswers,
-	"comment": model.MaskRatingComment,
+	"answers": model.RatingMaskAnswers,
+	"comment": model.RatingMaskComment,
 }
 
 // ratingObjClass is the object class of the rating change log, the same as of the rating rights.
@@ -171,7 +171,7 @@ func (s *RatingServer) ListRatings(ctx context.Context, req *auditv1.ListRatings
 
 func (s *RatingServer) UpdateRating(ctx context.Context, req *auditv1.UpdateRatingRequest) (*auditv1.UpdateRatingResponse, error) {
 	mask, err := maskFromProto(req.GetXJsonMask(), (&auditv1.Rating{}).ProtoReflect().Descriptor().Fields(),
-		ratingUpdateMask, model.MaskRatingAll, "rating")
+		ratingUpdateMask, model.RatingMaskAll, "rating")
 	if err != nil {
 		return nil, err
 	}

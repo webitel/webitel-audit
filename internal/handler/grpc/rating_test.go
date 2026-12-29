@@ -191,10 +191,10 @@ func TestRatingUpdateMask(t *testing.T) {
 		want   []string
 		wantID string
 	}{
-		{name: "all", paths: []string{"*"}, want: model.MaskRatingAll},
-		{name: "repeated", paths: []string{"comment", "comment"}, want: []string{model.MaskRatingComment}},
-		{name: "root_of_path", paths: []string{"answers.[0].score", "answers.[1].comment"}, want: []string{model.MaskRatingAnswers}},
-		{name: "output_only_ignored", paths: []string{"score_required", "createdAt", "comment"}, want: []string{model.MaskRatingComment}},
+		{name: "all", paths: []string{"*"}, want: model.RatingMaskAll},
+		{name: "repeated", paths: []string{"comment", "comment"}, want: []string{model.RatingMaskComment}},
+		{name: "root_of_path", paths: []string{"answers.[0].score", "answers.[1].comment"}, want: []string{model.RatingMaskAnswers}},
+		{name: "output_only_ignored", paths: []string{"score_required", "createdAt", "comment"}, want: []string{model.RatingMaskComment}},
 		{name: "empty", wantID: "audit.rating.mask_required"},
 		{name: "only_output_only", paths: []string{"id", "score_required"}, wantID: "audit.rating.mask_required"},
 		{name: "all_then_unknown", paths: []string{"*", "nope"}, wantID: "audit.rating.mask_unknown"},
@@ -204,7 +204,7 @@ func TestRatingUpdateMask(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := maskFromProto(tt.paths, fields, ratingUpdateMask, model.MaskRatingAll, "rating")
+			got, err := maskFromProto(tt.paths, fields, ratingUpdateMask, model.RatingMaskAll, "rating")
 			if tt.wantID != "" {
 				assert.Equal(t, tt.wantID, errors.ID(err))
 				assert.Equal(t, codes.InvalidArgument, errors.Code(err))

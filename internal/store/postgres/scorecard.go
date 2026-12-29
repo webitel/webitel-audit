@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"google.golang.org/grpc/codes"
 
 	"github.com/webitel/webitel-go-kit/infra/pgw"
 	"github.com/webitel/webitel-go-kit/pkg/errors"
@@ -67,6 +68,12 @@ var (
 	// Ids are global uuid keys: a payload must not take over rows of another scorecard.
 	errScorecardForeignID = errors.InvalidArgument("id belongs to another scorecard",
 		errors.WithID("audit.scorecard.foreign_id"))
+	errScorecardInEnabledPlan = errors.New("scorecard is used by an enabled plan",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_enabled_plan"))
+	errScorecardTypesInEnabledPlan = errors.New("scorecard types must cover the types of its enabled plans",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.types_used_by_enabled_plan"))
+	errScorecardInPlan = errors.New("scorecard is used by a plan",
+		errors.WithCode(codes.FailedPrecondition), errors.WithID("audit.scorecard.used_by_plan"))
 )
 
 var scorecardSortable = map[string]string{
@@ -121,7 +128,7 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 		// editable keeps its default (true); the trigger scorecard_set_rbac_acl writes the owner and role ACL.
 		sql, args, err := psql.Insert("audit.scorecard").
 			Columns("domain_id", "name", "description", "enabled", "types", "created_by", "updated_by").
-			Values(domainID, in.Name, nullIfEmpty(in.Description), in.Enabled,
+			Values(domainID, in.Name, nullIfZero(in.Description), in.Enabled,
 				in.Types, nullIfZero(in.CreatedBy), nullIfZero(in.CreatedBy)).
 			Suffix("RETURNING id").
 			ToSql()
@@ -134,7 +141,7 @@ func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.S
 			return parseScorecardError(err)
 		}
 
-		if err := replaceTeams(ctx, tx, domainID, id, in.TeamIDs); err != nil {
+		if err := replaceScorecardTeams(ctx, tx, domainID, id, nil, in.TeamIDs); err != nil {
 			return err
 		}
 
@@ -224,9 +231,21 @@ func (s *ScorecardStore) Patch(
 // save writes in over the locked scorecard in.ID and reads it back; teams and items are written only when they
 // differ from before.
 func save(ctx context.Context, tx querier, domainID int64, before, in *model.Scorecard) (*model.ScorecardView, error) {
+	if before.Enabled && !in.Enabled {
+		if err := checkNoEnabledPlan(ctx, tx, domainID, in.ID); err != nil {
+			return nil, err
+		}
+	}
+
+	if !slices.Equal(before.Types, in.Types) {
+		if err := checkEnabledPlanTypes(ctx, tx, domainID, in.ID, in.Types); err != nil {
+			return nil, err
+		}
+	}
+
 	sql, args, err := psql.Update("audit.scorecard").
 		Set("name", in.Name).
-		Set("description", nullIfEmpty(in.Description)).
+		Set("description", nullIfZero(in.Description)).
 		Set("enabled", in.Enabled).
 		Set("types", in.Types).
 		Set("updated_at", squirrel.Expr("now()")).
@@ -242,7 +261,7 @@ func save(ctx context.Context, tx querier, domainID int64, before, in *model.Sco
 	}
 
 	if !sameIDs(before.TeamIDs, in.TeamIDs) {
-		if err := replaceTeams(ctx, tx, domainID, in.ID, in.TeamIDs); err != nil {
+		if err := replaceScorecardTeams(ctx, tx, domainID, in.ID, before.TeamIDs, in.TeamIDs); err != nil {
 			return nil, err
 		}
 	}
@@ -269,8 +288,46 @@ func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, r
 
 		_, err = tx.Exec(ctx, `DELETE FROM audit.scorecard WHERE id = $1 AND domain_id = $2`, id, domainID)
 
-		return err
+		return parseScorecardError(err)
 	})
+}
+
+// checkNoEnabledPlan refuses to disable a scorecard an enabled plan uses. The caller holds the scorecard row lock and
+// plan writes take a share lock on it (checkPlanScorecard), so no plan can be enabled on it before the commit.
+func checkNoEnabledPlan(ctx context.Context, tx querier, domainID int64, id int32) error {
+	var used bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan WHERE scorecard_id = $1 AND domain_id = $2 AND enabled)`,
+		id, domainID).Scan(&used)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if used {
+		return errScorecardInEnabledPlan
+	}
+
+	return nil
+}
+
+// checkEnabledPlanTypes refuses types that leave out a type of an enabled plan, under the same locks as checkNoEnabledPlan.
+func checkEnabledPlanTypes(
+	ctx context.Context, tx querier, domainID int64, id int32, types []model.InteractionType,
+) error {
+	var conflict bool
+
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM audit.plan
+		WHERE scorecard_id = $1 AND domain_id = $2 AND enabled AND NOT types <@ $3::smallint[])`,
+		id, domainID, types).Scan(&conflict)
+	if err != nil {
+		return ParseError(err)
+	}
+
+	if conflict {
+		return errScorecardTypesInEnabledPlan
+	}
+
+	return nil
 }
 
 // The caller holds the scorecard row lock (lockScorecard), so concurrent ratings cannot insert the same content twice.
@@ -334,7 +391,7 @@ func rbacFilter(rbac *store.RBAC, access int) squirrel.Sqlizer {
 		rbac.Roles, access, access)
 }
 
-// parseScorecardError gives the duplicate form name and the unknown team their own ids, the rest goes through ParseError.
+// parseScorecardError gives the duplicate form name, the unknown team and a delete blocked by a plan their own ids, the rest goes through ParseError.
 func parseScorecardError(err error) error {
 	var pgErr *pgconn.PgError
 	if !stderrors.As(err, &pgErr) {
@@ -346,8 +403,10 @@ func parseScorecardError(err error) error {
 		return errors.New("scorecard with this name already exists",
 			errors.WithCode(errors.Code(ParseError(err))), errors.WithID("audit.scorecard.name_exists"), errors.WithCause(err))
 	case scorecardTeamFKConstraint:
-		// The team was deleted between the domain check of replaceTeams and the insert.
+		// The team was deleted between the domain check of replaceScorecardTeams and the insert.
 		return errors.Wrap(errScorecardTeamUnknown, errors.WithCause(err))
+	case planScorecardFKConstraint:
+		return errors.Wrap(errScorecardInPlan, errors.WithCause(err))
 	}
 
 	return ParseError(err)
@@ -681,6 +740,14 @@ func sameIDs(a, b []int64) bool {
 	return slices.Equal(slices.Compact(slices.Sorted(slices.Values(a))), slices.Compact(slices.Sorted(slices.Values(b))))
 }
 
+// addedIDs returns the distinct ids of after that before does not hold.
+func addedIDs(before, after []int64) []int64 {
+	added := slices.DeleteFunc(slices.Clone(after), func(id int64) bool { return slices.Contains(before, id) })
+	slices.Sort(added)
+
+	return slices.Compact(added)
+}
+
 // writeChildren makes the groups, criteria and options of scorecard id exactly those of in, rejecting any id that
 // belongs to another scorecard. Groups and loose criteria take their index in in.Items as position, a grouped
 // criterion its index in the group; a group left out of in is deleted, its criteria with it unless in moves them.
@@ -780,7 +847,7 @@ func queueCriterion(batch *pgx.Batch, scorecardID int32, groupID *uuid.UUID, pos
 		SELECT FROM audit.scorecard_criterion WHERE id = @id AND scorecard_id = @scorecard_id AND NOT EXISTS (SELECT FROM up)`,
 		pgx.NamedArgs{
 			"id": c.ID, "scorecard_id": scorecardID, "group_id": groupID, "position": position, "type": c.Type,
-			"text": c.Text, "description": nullIfEmpty(c.Description), "required": c.Required,
+			"text": c.Text, "description": nullIfZero(c.Description), "required": c.Required,
 			"critical": c.Critical, "allow_na": c.AllowNA, "min_score": minScore,
 			"max_score": maxScore, "weight": c.Weight, "comment_required": c.CommentRequired,
 			"comment_threshold": c.CommentThreshold,
@@ -838,37 +905,28 @@ func execBatch(ctx context.Context, tx querier, batch *pgx.Batch, eachRow bool) 
 	return ParseError(br.Close())
 }
 
-// replaceTeams binds the scorecard to exactly teamIDs, each a team of the same domain.
-func replaceTeams(ctx context.Context, tx querier, domainID int64, id int32, teamIDs []int64) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM audit.scorecard_team WHERE scorecard_id = $1`, id); err != nil {
-		return ParseError(err)
+// replaceScorecardTeams binds the scorecard, bound to the teams before, to exactly teamIDs, each a team of the same domain.
+// Only the difference is written, new rows first: deleting and inserting the row of a kept team again deadlocks with a
+// delete of that team.
+func replaceScorecardTeams(ctx context.Context, tx querier, domainID int64, id int32, before, teamIDs []int64) error {
+	if added := addedIDs(before, teamIDs); len(added) > 0 {
+		tag, err := tx.Exec(ctx, `INSERT INTO audit.scorecard_team (scorecard_id, team_id, domain_id)
+			SELECT @id, t.id, t.domain_id FROM call_center.cc_team t
+			WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`,
+			pgx.NamedArgs{"id": id, "team_ids": added, "domain_id": domainID})
+		if err != nil {
+			return parseScorecardError(err)
+		}
+
+		if tag.RowsAffected() != int64(len(added)) {
+			return errScorecardTeamUnknown
+		}
 	}
 
-	if len(teamIDs) == 0 {
-		return nil
-	}
+	_, err := tx.Exec(ctx, `DELETE FROM audit.scorecard_team
+		WHERE scorecard_id = $1 AND team_id <> ALL(coalesce($2::bigint[], '{}'))`, id, teamIDs)
 
-	tag, err := tx.Exec(ctx, `INSERT INTO audit.scorecard_team (scorecard_id, team_id, domain_id)
-		SELECT @id, t.id, t.domain_id FROM call_center.cc_team t
-		WHERE t.id = ANY(@team_ids) AND t.domain_id = @domain_id`,
-		pgx.NamedArgs{"id": id, "team_ids": teamIDs, "domain_id": domainID})
-	if err != nil {
-		return parseScorecardError(err)
-	}
-
-	if tag.RowsAffected() != int64(len(slices.Compact(slices.Sorted(slices.Values(teamIDs))))) {
-		return errScorecardTeamUnknown
-	}
-
-	return nil
-}
-
-func nullIfEmpty(s string) *string {
-	if s == "" {
-		return nil
-	}
-
-	return &s
+	return ParseError(err)
 }
 
 func nullIfZero[T comparable](v T) *T {

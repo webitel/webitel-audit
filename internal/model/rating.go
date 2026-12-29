@@ -240,18 +240,18 @@ func (c *Criterion) answerScore(a *Answer) (float32, bool, error) {
 }
 
 const (
-	MaskRatingAnswers = "answers"
-	MaskRatingComment = "comment"
+	RatingMaskAnswers = "answers"
+	RatingMaskComment = "comment"
 )
 
-var MaskRatingAll = []string{MaskRatingAnswers, MaskRatingComment}
+var RatingMaskAll = []string{RatingMaskAnswers, RatingMaskComment}
 
 func (r *Rating) Merge(in *Rating, mask []string, user int64, now time.Time) {
 	for _, name := range mask {
 		switch name {
-		case MaskRatingComment:
+		case RatingMaskComment:
 			r.Comment = in.Comment
-		case MaskRatingAnswers:
+		case RatingMaskAnswers:
 			r.Answers = mergeAnswers(r.Answers, in.Answers, user, now)
 		}
 	}
