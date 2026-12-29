@@ -97,10 +97,15 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 		sumReq, sumOpt float64
 		maxReq, maxOpt float64
 		hasReq, hasOpt bool
+		inReq, inOpt   bool
 	)
 
 	for _, c := range criteria {
 		i, answered := byID[c.ID]
+
+		if c.Type != CriterionTypeYes {
+			inReq, inOpt = inReq || c.Required, inOpt || !c.Required
+		}
 
 		var a *Answer
 		if answered {
@@ -176,13 +181,15 @@ func Score(form *Scorecard, answers []Answer) (ScoreResult, error) {
 	}
 
 	if res.CriticalCount > 0 {
-		if res.ScoreRequired != nil {
-			*res.ScoreRequired, res.ScoreRequiredUnit = 0, ScoreUnitPercent
+		zero := func(in bool, v **float64, unit *ScoreUnit) {
+			if in {
+				z := 0.0
+				*v, *unit = &z, ScoreUnitPercent
+			}
 		}
 
-		if res.ScoreOptional != nil {
-			*res.ScoreOptional, res.ScoreOptionalUnit = 0, ScoreUnitPercent
-		}
+		zero(inReq, &res.ScoreRequired, &res.ScoreRequiredUnit)
+		zero(inOpt, &res.ScoreOptional, &res.ScoreOptionalUnit)
 	}
 
 	return res, nil

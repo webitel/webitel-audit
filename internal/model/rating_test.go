@@ -136,8 +136,13 @@ func TestScore(t *testing.T) {
 			want:    ScoreResult{ScoreRequired: percentOf(0), ScoreOptional: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
 		},
 		{
-			name: "critical_keeps_unset_optional", form: form(req10, opt10, critYes),
+			name: "critical_zeroes_unanswered_optional", form: form(req10, opt10, critYes),
 			answers: []Answer{ans(req10, 10), withComment(yes(critYes, true), "seen")},
+			want:    ScoreResult{ScoreRequired: percentOf(0), ScoreOptional: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
+		},
+		{
+			name: "critical_zeroes_total_with_all_na", form: form(naA, critYes),
+			answers: []Answer{na(naA), withComment(yes(critYes, true), "seen")},
 			want:    ScoreResult{ScoreRequired: percentOf(0), SelectYesCount: 1, CriticalCount: 1},
 		},
 		{
