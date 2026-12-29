@@ -2,4 +2,4 @@ package service
 
 import "go.uber.org/fx"
 
-var Module = fx.Module("service", fx.Provide(NewScorecardService))
+var Module = fx.Module("service", fx.Provide(NewScorecardService, NewRatingService))

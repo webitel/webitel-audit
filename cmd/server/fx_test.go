@@ -30,9 +30,14 @@ import (
 )
 
 func TestGraphIsValid(t *testing.T) {
-	cfg := &config.Config{Service: config.ServiceConfig{Addr: "127.0.0.1:0"}}
+	for name, url := range map[string]string{"change log off": "", "change log on": "amqp://guest:guest@127.0.0.1:1/"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := &config.Config{Service: config.ServiceConfig{Addr: "127.0.0.1:0"}}
+			cfg.Pubsub.URL = url
 
-	require.NoError(t, fx.ValidateApp(options(cfg)))
+			require.NoError(t, fx.ValidateApp(options(cfg)))
+		})
+	}
 }
 
 // TestShutdownOrder: health drain while the gRPC server still serves, then GracefulStop, then Deregister
@@ -58,7 +63,7 @@ func TestShutdownOrder(t *testing.T) {
 	)
 
 	grpcStatus := func() healthpb.HealthCheckResponse_ServingStatus {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 
 		resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})

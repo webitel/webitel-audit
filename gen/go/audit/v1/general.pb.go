@@ -133,6 +133,111 @@ func (x *ExtendedLookup) GetType() string {
 	return ""
 }
 
+// UUIDLookup references a resource identified by UUID.
+type UUIDLookup struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UUIDLookup) Reset() {
+	*x = UUIDLookup{}
+	mi := &file_general_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UUIDLookup) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UUIDLookup) ProtoMessage() {}
+
+func (x *UUIDLookup) ProtoReflect() protoreflect.Message {
+	mi := &file_general_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UUIDLookup.ProtoReflect.Descriptor instead.
+func (*UUIDLookup) Descriptor() ([]byte, []int) {
+	return file_general_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *UUIDLookup) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UUIDLookup) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+type Range struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	From          *int64                 `protobuf:"varint,1,opt,name=from,proto3,oneof" json:"from,omitempty"`
+	To            *int64                 `protobuf:"varint,2,opt,name=to,proto3,oneof" json:"to,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Range) Reset() {
+	*x = Range{}
+	mi := &file_general_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Range) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Range) ProtoMessage() {}
+
+func (x *Range) ProtoReflect() protoreflect.Message {
+	mi := &file_general_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Range.ProtoReflect.Descriptor instead.
+func (*Range) Descriptor() ([]byte, []int) {
+	return file_general_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Range) GetFrom() int64 {
+	if x != nil && x.From != nil {
+		return *x.From
+	}
+	return 0
+}
+
+func (x *Range) GetTo() int64 {
+	if x != nil && x.To != nil {
+		return *x.To
+	}
+	return 0
+}
+
 var File_general_proto protoreflect.FileDescriptor
 
 const file_general_proto_rawDesc = "" +
@@ -144,7 +249,16 @@ const file_general_proto_rawDesc = "" +
 	"\x0eExtendedLookup\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04type\x18\x03 \x01(\tR\x04typeB\x91\x01\n" +
+	"\x04type\x18\x03 \x01(\tR\x04type\"0\n" +
+	"\n" +
+	"UUIDLookup\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"E\n" +
+	"\x05Range\x12\x17\n" +
+	"\x04from\x18\x01 \x01(\x03H\x00R\x04from\x88\x01\x01\x12\x13\n" +
+	"\x02to\x18\x02 \x01(\x03H\x01R\x02to\x88\x01\x01B\a\n" +
+	"\x05_fromB\x05\n" +
+	"\x03_toB\x91\x01\n" +
 	"\vcom.generalB\fGeneralProtoP\x01Z8github.com/webitel/webitel-audit/gen/go/audit/v1;auditv1\xa2\x02\x03GXX\xaa\x02\aGeneral\xca\x02\aGeneral\xe2\x02\x13General\\GPBMetadata\xea\x02\aGeneralb\x06proto3"
 
 var (
@@ -159,10 +273,12 @@ func file_general_proto_rawDescGZIP() []byte {
 	return file_general_proto_rawDescData
 }
 
-var file_general_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_general_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_general_proto_goTypes = []any{
 	(*Lookup)(nil),         // 0: general.Lookup
 	(*ExtendedLookup)(nil), // 1: general.ExtendedLookup
+	(*UUIDLookup)(nil),     // 2: general.UUIDLookup
+	(*Range)(nil),          // 3: general.Range
 }
 var file_general_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -177,13 +293,14 @@ func file_general_proto_init() {
 	if File_general_proto != nil {
 		return
 	}
+	file_general_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_general_proto_rawDesc), len(file_general_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -105,8 +105,8 @@ func NewScorecardStore(pm *pgw.PoolManager) *ScorecardStore {
 	return &ScorecardStore{pm: pm}
 }
 
-func (s *ScorecardStore) inTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
-	db, err := s.pm.Primary()
+func inTx(ctx context.Context, pm *pgw.PoolManager, fn func(tx pgx.Tx) error) error {
+	db, err := pm.Primary()
 	if err != nil {
 		return ParseError(err)
 	}
@@ -117,7 +117,7 @@ func (s *ScorecardStore) inTx(ctx context.Context, fn func(tx pgx.Tx) error) err
 func (s *ScorecardStore) Create(ctx context.Context, domainID int64, in *model.Scorecard) (*model.ScorecardView, error) {
 	var out *model.ScorecardView
 
-	err := s.inTx(ctx, func(tx pgx.Tx) error {
+	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
 		// editable keeps its default (true); the trigger scorecard_set_rbac_acl writes the owner and role ACL.
 		sql, args, err := psql.Insert("audit.scorecard").
 			Columns("domain_id", "name", "description", "enabled", "types", "created_by", "updated_by").
@@ -191,7 +191,7 @@ func (s *ScorecardStore) Patch(
 ) (*model.ScorecardView, error) {
 	var out *model.ScorecardView
 
-	err := s.inTx(ctx, func(tx pgx.Tx) error {
+	err := inTx(ctx, s.pm, func(tx pgx.Tx) error {
 		editable, err := lockScorecard(ctx, tx, domainID, id, rbac, store.AccessUpdate)
 		if err != nil {
 			return err
@@ -257,7 +257,7 @@ func save(ctx context.Context, tx querier, domainID int64, before, in *model.Sco
 }
 
 func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, rbac *store.RBAC) error {
-	return s.inTx(ctx, func(tx pgx.Tx) error {
+	return inTx(ctx, s.pm, func(tx pgx.Tx) error {
 		editable, err := lockScorecard(ctx, tx, domainID, id, rbac, store.AccessDelete)
 		if err != nil {
 			return err
@@ -271,6 +271,34 @@ func (s *ScorecardStore) Delete(ctx context.Context, domainID int64, id int32, r
 
 		return err
 	})
+}
+
+// The caller holds the scorecard row lock (lockScorecard), so concurrent ratings cannot insert the same content twice.
+func takeSnapshot(ctx context.Context, tx querier, domainID int64, f *model.Scorecard) (int64, error) {
+	hash := f.ContentHash()
+
+	var id int64
+
+	err := tx.QueryRow(ctx, `SELECT id FROM audit.scorecard_snapshot WHERE scorecard_id = $1 AND hash = $2 AND domain_id = $3`,
+		f.ID, hash, domainID).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+
+	if !stderrors.Is(err, pgx.ErrNoRows) {
+		return 0, ParseError(err)
+	}
+
+	err = tx.QueryRow(ctx, `INSERT INTO audit.scorecard_snapshot (scorecard_id, domain_id, hash, content)
+		VALUES (@scorecard_id, @domain_id, @hash, @content)
+		RETURNING id`, pgx.NamedArgs{
+		"scorecard_id": f.ID, "domain_id": domainID, "hash": hash, "content": string(f.SnapshotContent()),
+	}).Scan(&id)
+	if err != nil {
+		return 0, ParseError(err)
+	}
+
+	return id, nil
 }
 
 // lockScorecard locks the scorecard row for the rest of the transaction and reports editable.
@@ -843,8 +871,9 @@ func nullIfEmpty(s string) *string {
 	return &s
 }
 
-func nullIfZero(v int64) *int64 {
-	if v == 0 {
+func nullIfZero[T comparable](v T) *T {
+	var zero T
+	if v == zero {
 		return nil
 	}
 

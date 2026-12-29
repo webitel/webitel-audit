@@ -21,7 +21,7 @@ plugins:
     out: gen/go/audit/v1
 
 inputs:
-  - module: buf.build/webitel/general:c31a1c19116b46309938a69d6aa2db5b
+  - module: buf.build/webitel/general:8fa15c3fd10f498fa8c67997991042f4
   - git_repo: "https://github.com/webitel/protos"
     branch: "main"
     subdir: audit

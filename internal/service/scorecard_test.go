@@ -49,14 +49,26 @@ func (fakeMethodStream) SetTrailer(metadata.MD) error { return nil }
 func callCtx(t *testing.T, method string, super bool) context.Context {
 	t.Helper()
 
+	return classCtx(t, "cc_audit_form", method, super)
+}
+
+func classCtx(t *testing.T, class, method string, super bool) context.Context {
+	t.Helper()
+
+	return scopesCtx(t, method, super, &authpb.Objclass{Class: class, Rbac: true})
+}
+
+func scopesCtx(t *testing.T, method string, super bool, scopes ...*authpb.Objclass) context.Context {
+	t.Helper()
+
 	info := &authpb.Userinfo{
 		Dc: testDomain, UserId: testUser,
 		Roles:   []*authpb.ObjectId{{Id: testRole}},
 		License: []*authpb.LicenseUser{{Prod: "QUALITY_AUDITOR"}},
-		Scope:   []*authpb.Objclass{{Class: "cc_audit_form", Rbac: true}},
+		Scope:   scopes,
 	}
 	if super {
-		info.Permissions = []*authpb.Permission{{Id: "read"}, {Id: "write"}, {Id: "delete"}}
+		info.Permissions = []*authpb.Permission{{Id: "add"}, {Id: "read"}, {Id: "write"}, {Id: "delete"}}
 	}
 
 	client := auth.New(fakeUserInfo{info}, auth.WithCacheTTL(0))
@@ -66,7 +78,7 @@ func callCtx(t *testing.T, method string, super bool) context.Context {
 	authorizer, err := auth.NewAuthorizer(client, auditv1.WebitelAPI)
 	require.NoError(t, err)
 
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(auth.TokenHeader, "token"))
+	ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(auth.TokenHeader, "token"))
 	ctx, err = authorizer.Authorize(grpc.NewContextWithServerTransportStream(ctx, fakeMethodStream{method}))
 	require.NoError(t, err)
 
@@ -124,9 +136,9 @@ func TestInvalidScorecardNeverReachesStore(t *testing.T) {
 
 func TestNoSessionNeverReachesStore(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
-		"no session": context.Background(),
+		"no session": t.Context(),
 		// A session without a user cannot fill created_by/updated_by (NOT NULL).
-		"session without user": auth.ContextWithSession(context.Background(), &auth.Session{DomainID: testDomain}),
+		"session without user": auth.ContextWithSession(t.Context(), &auth.Session{DomainID: testDomain}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			// The mock has no expectations: any store call fails the test.
